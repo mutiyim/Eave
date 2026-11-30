@@ -86,6 +86,18 @@ Eave has no account, no analytics and no server. One thing leaves your Mac: when
 
 Eave keeps a small diagnostics log at `~/Library/Logs/Eave/eave.log` with window counts and app identifiers, never message text or track names.
 
+## Troubleshooting
+
+**A permission keeps turning itself off.** macOS ties each permission to the app's signature. After an update, or if you built Eave yourself before, an old entry with a different signature can stay behind: the switch turns back off and Eave keeps asking. Quit Eave, clear its old entries, then open Eave and grant the permission once:
+
+```bash
+tccutil reset Accessibility io.github.mutiyim.eave
+```
+
+Use `All` instead of `Accessibility` to reset every Eave permission. If Eave is still listed in **System Settings → Privacy & Security → Accessibility**, select it and remove it with **−** first.
+
+**Notifications don't appear.** Check that the Accessibility switch for Eave is on, then use **Save Notification Debug Dump** in the menu bar menu (see [How it works](#how-it-works)).
+
 ## Build from source
 
 You need Xcode 15 or later.

@@ -1,0 +1,89 @@
+import AppKit
+
+/// A single countdown timer. Time is derived from an end date, so it stays
+/// accurate even if the run loop is busy or the Mac sleeps briefly.
+final class TimerService: ObservableObject {
+    @Published private(set) var remaining: TimeInterval = 0
+    @Published private(set) var total: TimeInterval = 0
+    @Published private(set) var isRunning = false
+
+    var onFinish: (() -> Void)?
+
+    private var endDate: Date?
+    private var ticker: Timer?
+
+    var isActive: Bool { total > 0 }
+    var progress: Double { total > 0 ? remaining / total : 0 }
+
+    func start(minutes: Double) {
+        total = minutes * 60
+        remaining = total
+        resume()
+    }
+
+    func add(seconds: TimeInterval) {
+        guard isActive else {
+            start(minutes: seconds / 60)
+            return
+        }
+        total += seconds
+        remaining += seconds
+        endDate = endDate?.addingTimeInterval(seconds)
+    }
+
+    func resume() {
+        guard remaining > 0 else { return }
+        endDate = Date().addingTimeInterval(remaining)
+        isRunning = true
+        startTicker()
+    }
+
+    func pause() {
+        tick()
+        ticker?.invalidate()
+        ticker = nil
+        endDate = nil
+        isRunning = false
+    }
+
+    func toggle() {
+        isRunning ? pause() : resume()
+    }
+
+    func stop() {
+        ticker?.invalidate()
+        ticker = nil
+        endDate = nil
+        isRunning = false
+        total = 0
+        remaining = 0
+    }
+
+    private func startTicker() {
+        ticker?.invalidate()
+        let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(timer, forMode: .common)
+        ticker = timer
+    }
+
+    private func tick() {
+        guard let endDate else { return }
+        let left = max(0, endDate.timeIntervalSinceNow)
+        // Publish only when the visible second changes.
+        if Int(left.rounded(.up)) != Int(remaining.rounded(.up)) { remaining = left }
+        if left <= 0 {
+            stop()
+            NSSound(named: "Glass")?.play()
+            onFinish?()
+        }
+    }
+}
+
+extension TimeInterval {
+    /// "4:05" or "1:04:05".
+    var clockString: String {
+        let s = Int(self.rounded(.up))
+        let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
+    }
+}

@@ -1,0 +1,135 @@
+import SwiftUI
+
+struct MixerTabView: View {
+    @ObservedObject var mixer: MixerService
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if mixer.permission == .denied {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+                    Text("Allow System Audio Recording to change app volumes.")
+                        .foregroundStyle(.white.opacity(0.7))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    PillButton(title: "Settings", symbol: nil, tint: .yellow, action: mixer.openPermissionSettings)
+                }
+                .font(.system(size: 11, weight: .medium))
+            } else if let error = mixer.lastError {
+                Text(error)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red.opacity(0.8))
+                    .lineLimit(1)
+            }
+
+            if mixer.apps.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "speaker.slash")
+                        .font(.system(size: 20))
+                        .foregroundStyle(.white.opacity(0.4))
+                    Text("No apps are playing sound")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.55))
+                }
+                .frame(maxHeight: .infinity)
+            } else {
+                let rows = VStack(spacing: 4) {
+                    ForEach(mixer.apps) { app in
+                        MixerRow(app: app, mixer: mixer)
+                    }
+                }
+                ViewThatFits(in: .vertical) {
+                    rows.frame(maxHeight: .infinity, alignment: .top)
+                    ScrollView(.vertical, showsIndicators: false) { rows }
+                }
+            }
+        }
+    }
+}
+
+private struct MixerRow: View {
+    let app: MixerApp
+    let mixer: MixerService
+
+    var body: some View {
+        HStack(spacing: 10) {
+            AppIconView(icon: app.icon, size: 22)
+                .opacity(app.isPlaying ? 1 : 0.5)
+            Text(app.name)
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(1)
+                .frame(width: 96, alignment: .leading)
+                .foregroundStyle(.white.opacity(app.isPlaying ? 1 : 0.6))
+
+            Button { mixer.toggleMute(app.bundleID) } label: {
+                Image(systemName: app.isMuted ? "speaker.slash.fill" : speakerSymbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 20, height: 20)
+                    .foregroundStyle(app.isMuted ? .red : .white.opacity(0.8))
+            }
+            .buttonStyle(.plain)
+
+            VolumeSlider(value: app.volume, isMuted: app.isMuted) { mixer.setVolume($0, for: app.bundleID) }
+
+            Text(app.isMuted ? "Muted" : "\(Int((app.volume * 100).rounded()))%")
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(app.volume > 1 && !app.isMuted ? .orange : .white.opacity(0.6))
+                .frame(width: 40, alignment: .trailing)
+                .onTapGesture(count: 2) { mixer.reset(app.bundleID) }
+                .accessibilityHint("Double-click to reset to 100%")
+        }
+        .frame(height: 26)
+    }
+
+    private var speakerSymbol: String {
+        switch app.volume {
+        case 0: return "speaker.fill"
+        case ..<0.5: return "speaker.wave.1.fill"
+        case ..<1.01: return "speaker.wave.2.fill"
+        default: return "speaker.wave.3.fill"
+        }
+    }
+}
+
+/// Thin slider from 0 to 150% with a tick at 100%. Click or drag to set.
+private struct VolumeSlider: View {
+    let value: Float
+    let isMuted: Bool
+    let onChange: (Float) -> Void
+    @State private var isHovered = false
+    @State private var isDragging = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let fraction = CGFloat(value / MixerService.maxVolume)
+            let unity = width / CGFloat(MixerService.maxVolume)
+            let active = isHovered || isDragging
+
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.15))
+                Capsule()
+                    .fill(isMuted ? Color.white.opacity(0.3) : (value > 1 ? Color.orange : Color.white))
+                    .frame(width: max(0, width * fraction))
+                Rectangle()
+                    .fill(Color.white.opacity(0.5))
+                    .frame(width: 1.5, height: active ? 12 : 8)
+                    .offset(x: unity - 0.75)
+            }
+            .frame(height: active ? 7 : 5)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        isDragging = true
+                        onChange(Float(min(max(drag.location.x / max(width, 1), 0), 1)) * MixerService.maxVolume)
+                    }
+                    .onEnded { _ in isDragging = false }
+            )
+            .onHover { isHovered = $0 }
+            .animation(.easeOut(duration: 0.15), value: active)
+        }
+        .frame(height: 20)
+    }
+}

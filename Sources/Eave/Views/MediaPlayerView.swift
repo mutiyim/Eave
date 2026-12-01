@@ -14,9 +14,13 @@ struct MediaPlayerView: View {
                 .accessibilityLabel("Open \(now.app.rawValue)")
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(now.title.isEmpty ? "Unknown" : now.title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .lineLimit(1)
+                    HStack(spacing: 8) {
+                        Text(now.title.isEmpty ? "Unknown" : now.title)
+                            .font(.system(size: 14, weight: .semibold))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        platformLabel(now.app)
+                    }
                     Text(now.artist)
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.6))
@@ -39,6 +43,20 @@ struct MediaPlayerView: View {
                     .foregroundStyle(.white.opacity(0.35))
             }
         }
+    }
+
+    private func platformLabel(_ app: PlayerApp) -> some View {
+        HStack(spacing: 4) {
+            if let icon = app.icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .frame(width: 14, height: 14)
+            }
+            Text(app.displayName)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.45))
+        }
+        .fixedSize()
     }
 
     private func controls(isPlaying: Bool) -> some View {

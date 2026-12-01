@@ -8,6 +8,41 @@ struct CompactView: View {
     let activity: CompactActivity
 
     var body: some View {
+        // One structure for every activity, so the strip (and its equalizer
+        // NSView) keeps its identity when the track banner comes and goes.
+        VStack(spacing: 0) {
+            strip
+                .frame(height: model.notchSize.height)
+            if case .trackChange(let banner) = activity {
+                bannerRow(banner)
+            }
+        }
+        .font(.system(size: 13, weight: .semibold, design: .rounded))
+        .foregroundStyle(.white)
+    }
+
+    /// Title and artist below the strip, centered on the island. Reads the live
+    /// track when it still matches, so late metadata shows up in place.
+    private func bannerRow(_ banner: NowPlaying) -> some View {
+        let live = model.media.nowPlaying.flatMap { $0.trackKey == banner.trackKey ? $0 : nil } ?? banner
+        return VStack(alignment: .center, spacing: 1) {
+            Text(live.title)
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1).truncationMode(.tail)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+            Text(live.artist)
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.6))
+                .lineLimit(1).truncationMode(.tail)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, NotchViewModel.collapsedTopRadius + 10)
+        .frame(maxHeight: .infinity)
+    }
+
+    private var strip: some View {
         HStack(spacing: 0) {
             leading
                 .frame(width: model.compactSideWidth, alignment: .leading)
@@ -18,9 +53,6 @@ struct CompactView: View {
                 .padding(.trailing, 10)
         }
         .padding(.horizontal, NotchViewModel.collapsedTopRadius)
-        .frame(height: model.notchSize.height)
-        .font(.system(size: 13, weight: .semibold, design: .rounded))
-        .foregroundStyle(.white)
     }
 
     @ViewBuilder
@@ -28,6 +60,10 @@ struct CompactView: View {
         switch activity {
         case .transient(.charging):
             Image(systemName: "bolt.fill").foregroundStyle(.green)
+        case .transient(.unplugged):
+            Image(systemName: "bolt.slash.fill").foregroundStyle(.white.opacity(0.7))
+        case .transient(.lowBattery):
+            Image(systemName: "battery.25percent").foregroundStyle(.red)
         case .transient(.timerFinished):
             Image(systemName: "bell.fill").foregroundStyle(.orange)
         case .notification(let item):
@@ -39,9 +75,14 @@ struct CompactView: View {
             Image(systemName: "timer").foregroundStyle(.orange)
         case .event(let event):
             Image(systemName: "calendar").foregroundStyle(Color(nsColor: event.color))
-        case .media:
+        case .media, .widthPreview, .trackChange:
             ArtworkView(image: model.media.artwork, size: 22, cornerRadius: 5)
         }
+    }
+
+    private var isWidthPreview: Bool {
+        if case .widthPreview = activity { return true }
+        return false
     }
 
     @ViewBuilder
@@ -49,6 +90,10 @@ struct CompactView: View {
         switch activity {
         case .transient(.charging(let level)):
             Text("\(level)%").foregroundStyle(.green)
+        case .transient(.unplugged(let level)):
+            Text("\(level)%").foregroundStyle(.white.opacity(0.7))
+        case .transient(.lowBattery(let level)):
+            Text("\(level)%").foregroundStyle(.red)
         case .transient(.timerFinished):
             Text("Done").foregroundStyle(.orange)
         case .notification(let item):
@@ -66,8 +111,9 @@ struct CompactView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .foregroundStyle(Color(nsColor: event.color))
-        case .media:
-            AudioBars(isPlaying: model.media.nowPlaying?.isPlaying ?? false)
+        case .media, .trackChange, .widthPreview:
+            // The preview keeps animating even when nothing is playing.
+            AudioBars(isPlaying: model.media.nowPlaying?.isPlaying ?? isWidthPreview, colors: model.media.artworkColors)
                 .frame(width: 20, height: 14)
         }
     }
@@ -76,17 +122,19 @@ struct CompactView: View {
 /// Small animated equalizer shown while music plays.
 struct AudioBars: View {
     let isPlaying: Bool
+    let colors: [NSColor]
 
     var body: some View {
         if Snapshot.isRendering {
             // ImageRenderer can't draw AppKit views; use a still frame.
             HStack(spacing: 2) {
-                ForEach([0.5, 0.9, 0.4, 0.75], id: \.self) { height in
-                    Capsule().fill(Color.white.opacity(0.9)).frame(width: 3).scaleEffect(x: 1, y: height)
+                ForEach(Array([0.5, 0.9, 0.4, 0.75].enumerated()), id: \.offset) { index, height in
+                    Capsule().fill(Color(nsColor: EqualizerView.barColor(at: index, in: colors)))
+                        .frame(width: 3).scaleEffect(x: 1, y: height)
                 }
             }
         } else {
-            EqualizerBars(isPlaying: isPlaying)
+            EqualizerBars(isPlaying: isPlaying, colors: colors)
         }
     }
 }
@@ -95,20 +143,33 @@ struct AudioBars: View {
 /// costs the app almost no CPU (a SwiftUI timeline would redraw every frame).
 private struct EqualizerBars: NSViewRepresentable {
     let isPlaying: Bool
+    let colors: [NSColor]
 
-    func makeNSView(context: Context) -> EqualizerView { EqualizerView() }
-    func updateNSView(_ view: EqualizerView, context: Context) { view.setPlaying(isPlaying) }
+    func makeNSView(context: Context) -> EqualizerView { EqualizerView(initialColors: colors) }
+    func updateNSView(_ view: EqualizerView, context: Context) {
+        view.setColors(colors)
+        view.setPlaying(isPlaying)
+    }
 }
 
-private final class EqualizerView: NSView {
+fileprivate final class EqualizerView: NSView {
     private let bars: [CALayer] = (0..<4).map { _ in CALayer() }
     private var playing: Bool?
+    private var colors: [NSColor] = []
+    private static let frameRate = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    /// Bar `index` takes `colors[index % count]`; white when there are none.
+    static func barColor(at index: Int, in colors: [NSColor]) -> NSColor {
+        colors.isEmpty ? NSColor.white.withAlphaComponent(0.9) : colors[index % colors.count]
+    }
+
+    /// Starts in `initialColors` with no fade, so a new view never flashes white.
+    init(initialColors: [NSColor]) {
+        colors = initialColors
+        super.init(frame: .zero)
         wantsLayer = true
-        for bar in bars {
-            bar.backgroundColor = NSColor.white.withAlphaComponent(0.9).cgColor
+        for (index, bar) in bars.enumerated() {
+            bar.backgroundColor = Self.barColor(at: index, in: initialColors).cgColor
             bar.cornerRadius = 1.5
             layer?.addSublayer(bar)
         }
@@ -130,6 +191,22 @@ private final class EqualizerView: NSView {
         CATransaction.commit()
     }
 
+    func setColors(_ newColors: [NSColor]) {
+        guard newColors != colors else { return }
+        colors = newColors
+        for (index, bar) in bars.enumerated() {
+            let animation = CABasicAnimation(keyPath: "backgroundColor")
+            animation.fromValue = bar.presentation()?.backgroundColor ?? bar.backgroundColor
+            animation.duration = 0.4
+            animation.preferredFrameRateRange = Self.frameRate
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            bar.backgroundColor = Self.barColor(at: index, in: newColors).cgColor
+            CATransaction.commit()
+            bar.add(animation, forKey: "color")
+        }
+    }
+
     func setPlaying(_ isPlaying: Bool) {
         guard isPlaying != playing else { return }
         playing = isPlaying
@@ -142,6 +219,7 @@ private final class EqualizerView: NSView {
                 animation.toValue = 1.0
                 animation.duration = 0.32 + Double(index) * 0.09
                 animation.autoreverses = true
+                animation.preferredFrameRateRange = Self.frameRate
                 animation.repeatCount = .infinity
                 animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 animation.beginTime = now - Double(index) * 0.17

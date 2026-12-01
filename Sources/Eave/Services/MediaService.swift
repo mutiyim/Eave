@@ -12,6 +12,25 @@ enum PlayerApp: String, CaseIterable {
         }
     }
 
+    var displayName: String {
+        switch self {
+        case .spotify: return "Spotify"
+        case .music: return "Apple Music"
+        }
+    }
+
+    /// Internal so `--snapshot` can seed a flattened icon.
+    static var iconCache: [String: NSImage] = [:]
+
+    /// The app's own icon, looked up once per player.
+    var icon: NSImage? {
+        if let cached = Self.iconCache[bundleID] { return cached }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        let image = NSWorkspace.shared.icon(forFile: url.path)
+        Self.iconCache[bundleID] = image
+        return image
+    }
+
     var isRunning: Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
     }
@@ -46,6 +65,9 @@ struct NowPlaying: Equatable {
 final class MediaService: NSObject, ObservableObject {
     @Published private(set) var nowPlaying: NowPlaying?
     @Published private(set) var artwork: NSImage?
+    /// Tones from the current cover, for the equalizer. Empty means greyscale
+    /// or no cover. Kept while a new cover loads, so the bars don't flash white.
+    @Published private(set) var artworkColors: [NSColor] = []
 
     private let queue = DispatchQueue(label: "com.eave.media", qos: .userInitiated)
     private var pollTimer: Timer?
@@ -112,6 +134,7 @@ final class MediaService: NSObject, ObservableObject {
         nowPlaying = state
         artworkKey = state.trackKey
         self.artwork = artwork
+        artworkColors = artwork.map(ArtworkPalette.colors(from:)) ?? []
     }
 
     @objc private func playerChanged() {
@@ -176,7 +199,7 @@ final class MediaService: NSObject, ObservableObject {
     func refresh() {
         let running = PlayerApp.allCases.filter(\.isRunning)
         guard !running.isEmpty else {
-            if nowPlaying != nil { nowPlaying = nil; artwork = nil; artworkKey = nil }
+            if nowPlaying != nil { nowPlaying = nil; artwork = nil; artworkColors = []; artworkKey = nil }
             return
         }
         queue.async { [weak self] in
@@ -193,6 +216,7 @@ final class MediaService: NSObject, ObservableObject {
         if nowPlaying != state { nowPlaying = state }
         guard let state else {
             artwork = nil
+            artworkColors = []
             artworkKey = nil
             return
         }
@@ -263,15 +287,24 @@ final class MediaService: NSObject, ObservableObject {
         let key = state.trackKey
         if let cached = artworkCache[key] {
             artwork = cached
+            if let colors = colorCache[key] {
+                publishColors(colors)
+            } else {
+                updateColors(for: cached, key: key)
+            }
             return
         }
         let finish: (NSImage?, String) -> Void = { [weak self] image, source in
             DispatchQueue.main.async {
                 guard let self, self.artworkKey == key else { return }
                 DiagnosticsLog.write("artwork \(state.app.rawValue): \(image == nil ? "none (\(source))" : "from \(source)")")
-                guard let image else { return }
+                guard let image else {
+                    self.publishColors([])
+                    return
+                }
                 self.artwork = image
                 self.remember(image, for: key)
+                self.updateColors(for: image, key: key)
             }
         }
 
@@ -341,12 +374,35 @@ final class MediaService: NSObject, ObservableObject {
         }.resume()
     }
 
+    /// Colors per track, evicted together with `artworkCache`.
+    private var colorCache: [String: [NSColor]] = [:]
+
+    /// Computes the palette off the main thread, then publishes it unless the
+    /// track has changed in the meantime.
+    private func updateColors(for image: NSImage, key: String) {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let colors = ArtworkPalette.colors(from: image)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.colorCache[key] = colors
+                guard self.artworkKey == key else { return }
+                self.publishColors(colors)
+            }
+        }
+    }
+
+    private func publishColors(_ colors: [NSColor]) {
+        if artworkColors != colors { artworkColors = colors }
+    }
+
     private func remember(_ image: NSImage, for key: String) {
         artworkCache[key] = image
         artworkCacheOrder.removeAll { $0 == key }
         artworkCacheOrder.append(key)
         if artworkCacheOrder.count > 20 {
-            artworkCache[artworkCacheOrder.removeFirst()] = nil
+            let evicted = artworkCacheOrder.removeFirst()
+            artworkCache[evicted] = nil
+            colorCache[evicted] = nil
         }
     }
 

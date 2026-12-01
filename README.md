@@ -19,37 +19,43 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 | <img src="docs/screenshots/expanded-notifications.png" width="400" alt="Notifications tab"> | <img src="docs/screenshots/expanded-mixer.png" width="400" alt="Mixer tab"> |
 | **Calendar** | **Timer** |
 | <img src="docs/screenshots/expanded-calendar.png" width="400" alt="Calendar tab"> | <img src="docs/screenshots/expanded-timer.png" width="400" alt="Timer tab"> |
-| **Settings** | **Timer presets** |
-| <img src="docs/screenshots/expanded-settings.png" width="400" alt="Settings tab"> | <img src="docs/screenshots/expanded-timer-idle.png" width="400" alt="Timer presets"> |
+| **Timer presets** | **Settings window** |
+| <img src="docs/screenshots/expanded-timer-idle.png" width="400" alt="Timer presets"> | <img src="docs/screenshots/settings-window.png" width="300" alt="Settings window"> |
 
 ### Live activities around the notch
 
 | | |
 | --- | --- |
 | Music playing | <img src="docs/screenshots/compact-media.png" width="460" alt="Compact media activity"> |
+| Song changed | <img src="docs/screenshots/compact-track-change.png" width="460" alt="Track change banner below the notch"> |
 | New message | <img src="docs/screenshots/compact-notification.png" width="460" alt="Compact notification"> |
 | Meeting soon | <img src="docs/screenshots/compact-event.png" width="460" alt="Compact calendar reminder"> |
 | Timer running | <img src="docs/screenshots/compact-timer.png" width="460" alt="Compact timer"> |
 | Charger plugged in | <img src="docs/screenshots/compact-charging.png" width="460" alt="Compact charging banner"> |
+| Charger unplugged | <img src="docs/screenshots/compact-unplugged.png" width="460" alt="Compact unplugged banner"> |
+| Battery low | <img src="docs/screenshots/compact-low-battery.png" width="460" alt="Compact low battery banner"> |
 
 ## Features
 
 - **Hover to expand.** The island springs open when the pointer reaches the notch and closes when it leaves. While collapsed it ignores the mouse, so the menu bar under it keeps working.
-- **Now playing.** Track, artist, artwork, a progress bar you can click or drag to seek, and play/pause/next/previous for **Apple Music** and **Spotify**.
-- **Live activities.** Album art and an animated equalizer around the notch while music plays, a countdown while a timer runs or a meeting is about to start, and a short "charging" banner when you plug in.
+- **Now playing.** Track, artist, artwork, the player it comes from, a progress bar you can click or drag to seek, and play/pause/next/previous for **Apple Music** and **Spotify**.
+- **Live activities.** Album art and an animated equalizer around the notch while music plays, with bars colored from the album cover. When the song changes, the island grows down for a few seconds to show the new title and artist. It also shows a countdown while a timer runs or a meeting is about to start.
 - **Notifications.** New Messages, Mail, Calendar (and any other app's) banners appear around the notch. Hover to read the whole message in the Notifications tab, click to open it. Needs the Accessibility permission.
 - **Per-app volume.** A mixer tab lists every app that is playing sound, with its own 0–150% slider and mute. macOS has no built-in way to do this. Eave uses Core Audio process taps (macOS 14.2+), and only for apps whose volume you changed.
 - **Calendar.** Today's and tomorrow's events with a one-click **Join** button for Zoom, Meet, Teams and Webex links. Ten minutes before an event, the island shows a countdown around the notch.
 - **Timer.** 1/5/10/25 minute presets, pause/resume, +1 min, and a sound when time is up.
-- **Battery.** Level and charging state in the panel header.
-- **Launch at login.** On by default, and a switch in the Settings tab (gear icon) turns it off.
-- **Light on resources.** About 23 MB of memory and well under 1% CPU at idle. Polling runs only while the matching tab is on screen; otherwise Eave waits for system events, and the equalizer animation runs in Core Animation.
-- Runs as a menu bar accessory (no Dock icon), on every Space and next to full-screen apps.
+- **Battery alerts.** A short banner when you plug in or unplug the charger, and when the battery drops below 20%.
+- **Settings window.** Open it from the drop icon in the menu bar (⌘,). Change the width of the live activities, choose the display, hide the island in full screen, and turn launch at login on or off.
+- **Multiple displays.** Keep the island on the main display, or let it follow the display you are working on. It fits the real notch where there is one and draws a virtual notch elsewhere.
+- **Full screen.** The island hides while an app is full screen on its display, and comes back when you leave. A switch in Settings turns this off.
+- **Launch at login.** On by default, with a switch in Settings.
+- **Light on resources.** About 23 MB of memory and well under 1% CPU at idle. Polling runs only while the matching tab is on screen; otherwise Eave waits for system events, and the equalizer animation runs in Core Animation, at up to 120 Hz on ProMotion displays.
+- Runs as a menu bar accessory (no Dock icon), on every Space.
 
 ## Requirements
 
 - macOS 14.2 Sonoma or later
-- A MacBook with a notch (on other displays it draws a notch-sized pill at the top center)
+- Any Mac. On a MacBook with a notch the island sits on the notch; on other displays it draws a notch-sized pill at the top center.
 
 ## Install
 
@@ -59,17 +65,17 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
    - Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to the Eave message, then confirm.
    - You only do this once.
 
-Eave starts at login from then on. You can turn that off in its Settings tab.
+Eave starts at login from then on. You can turn that off in Settings.
 
 To update, replace the app in Applications with the new version. Releases are not signed with a paid Apple developer certificate, so macOS may ask for Eave's permissions again after an update.
 
 ## Using Eave
 
-- **Move the pointer to the notch** and the island opens. Move away and it closes.
-- The icons left of the notch are **Now playing**, **Notifications**, **Calendar** and **Timer**. Right of the notch are the **Mixer** (per-app volume), **Settings** and the battery.
-- While something is going on (music, a new message, a meeting soon, a running timer, plugging in the charger) the island shows it on both sides of the notch without opening.
+- **Move the pointer to the notch** and the island opens on **Now playing**. Move away and it closes.
+- Left of the notch is **Now playing**. Right of the notch are **Notifications**, **Calendar**, **Timer** and the **Mixer** (per-app volume).
+- While something is going on (music, a song change, a new message, a meeting soon, a running timer, the charger or a low battery) the island shows it around the notch without opening.
 - Seek by clicking or dragging the progress bar. In the mixer, double-click a percentage to reset it to 100%.
-- To quit, use **Quit Eave** in the Settings tab or the drop icon in the menu bar.
+- **Settings** and **Quit Eave** are in the drop icon's menu in the menu bar.
 
 ## Permissions and privacy
 
@@ -133,7 +139,12 @@ renders every island state to PNG with sample data and exits. It is useful for c
 | Borderless, non-activating `NSPanel` pinned to the notch; mouse monitors for hover | `NotchWindowController.swift` |
 | Notch geometry from `NSScreen.safeAreaInsets` and `auxiliaryTopLeftArea/RightArea` | `NotchWindowController.swift` |
 | Animatable island outline (top "ears" plus rounded bottom) | `NotchShape.swift` |
-| State and which live activity wins (charging or timer done, then notification, timer, meeting, music) | `NotchViewModel.swift` |
+| State and which live activity wins (battery or timer done, then notification, song change, timer, meeting, music) | `NotchViewModel.swift` |
+| Which display the island lives on (main or the one under the pointer) | `DisplayPicker.swift` |
+| Full-screen detection from window bounds and the menu bar window | `FullScreenCheck.swift` |
+| Song-change and battery-alert rules | `TrackChangeDetector.swift`, `BatteryAlertTracker.swift` |
+| Equalizer colors from the album cover's dominant hues | `Services/ArtworkPalette.swift` |
+| Settings stored in UserDefaults, shown in a SwiftUI window | `Services/SettingsStore.swift`, `SettingsWindowController.swift` |
 | Now playing over AppleScript, refreshed on player notifications (polled only while the player is on screen) | `Services/MediaService.swift` |
 | Missing covers from the iTunes catalog: song search, album search, then the artist's album list | `Services/ArtworkSearch.swift` |
 | Battery through IOKit power-source notifications | `Services/BatteryService.swift` |
@@ -146,10 +157,6 @@ renders every island state to PNG with sample data and exits. It is useful for c
 Recent macOS versions block the private MediaRemote framework for third-party apps, so Eave asks the players directly. Scripts only run while a player is already open, so Eave never launches one by itself.
 
 macOS has no public API for reading other apps' notifications. Eave watches the banners that Notification Center puts on screen and reads their text through the Accessibility API. A macOS update can change that layout. If notifications stop showing up, use **Save Notification Debug Dump** in the menu bar menu. It writes the banner tree to `~/Library/Logs/Eave/notification-tree.txt`.
-
-## Acknowledgements
-
-The idea comes from Apple's Dynamic Island and open-source notch apps such as [Atoll](https://github.com/Ebullioscopic/Atoll) and [boring.notch](https://github.com/TheBoredTeam/boring.notch). Eave shares no code with them.
 
 ## License
 

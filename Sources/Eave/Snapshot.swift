@@ -19,11 +19,10 @@ enum Snapshot {
         if let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main {
             model.updateNotchSize(NotchWindowController.notchSize(of: screen))
         }
-        model.media.setPreviewState(
-            NowPlaying(app: .music, title: "Midnight City", artist: "M83", album: "Hurry Up, We're Dreaming",
-                       isPlaying: true, duration: 243, position: 84, positionDate: Date(), artworkURL: nil),
-            artwork: sampleArtwork()
-        )
+        let track = NowPlaying(app: .music, title: "Midnight City", artist: "M83", album: "Hurry Up, We're Dreaming",
+                               isPlaying: true, duration: 243, position: 84, positionDate: Date(), artworkURL: nil)
+        let artwork = sampleArtwork()
+        model.media.setPreviewState(track, artwork: artwork)
 
         model.battery.setPreview(level: 82, isCharging: false)
         model.launchAtLogin.setPreview(isEnabled: true)
@@ -31,8 +30,10 @@ enum Snapshot {
         let now = Date()
         func at(_ minutes: Double) -> Date { now.addingTimeInterval(minutes * 60) }
         func icon(_ bundleID: String) -> NSImage? {
-            NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { NSWorkspace.shared.icon(forFile: $0.path) }
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { flattened(NSWorkspace.shared.icon(forFile: $0.path)) }
         }
+
+        PlayerApp.iconCache[PlayerApp.music.bundleID] = icon(PlayerApp.music.bundleID)
 
         let message = NotificationItem(appName: "Messages", bundleID: "com.apple.MobileSMS", icon: icon("com.apple.MobileSMS"),
                                        title: "Deniz", body: "Are we still on for lunch? I booked a table at 1",
@@ -62,21 +63,22 @@ enum Snapshot {
 
         // Compact live activities, in the island's priority order (lowest first).
         render(model, to: dir, name: "compact-media", compact: true)
+        model.setPreviewTrackBanner(track)
+        render(model, to: dir, name: "compact-track-change", compact: true)
+        model.setPreviewTrackBanner(nil)
         model.calendar.setPreviewEvents(events)
         render(model, to: dir, name: "compact-event", compact: true)
         model.timer.start(minutes: 5)
         render(model, to: dir, name: "compact-timer", compact: true)
         model.notifications.setPreview(history: [message, mail], active: message)
         render(model, to: dir, name: "compact-notification", compact: true)
-        model.show(.charging(level: 82), for: 60)
-        render(model, to: dir, name: "compact-charging", compact: true)
 
         // Every tab of the open island.
         model.notifications.setPreview(history: [message, mail], active: nil)
-        model.isExpanded = true
+        withTransaction(Transaction(animation: nil)) { model.isExpanded = true }
         for (tab, name) in [(NotchViewModel.Tab.home, "expanded-media"), (.notifications, "expanded-notifications"),
                             (.mixer, "expanded-mixer"), (.calendar, "expanded-calendar"),
-                            (.timer, "expanded-timer"), (.settings, "expanded-settings")] {
+                            (.timer, "expanded-timer")] {
             model.tab = tab
             render(model, to: dir, name: name)
         }
@@ -84,25 +86,60 @@ enum Snapshot {
         model.tab = .timer
         render(model, to: dir, name: "expanded-timer-idle")
 
+        // Battery alerts last: a transient outranks everything, so it stays out of the shots above.
+        withTransaction(Transaction(animation: nil)) { model.isExpanded = false }
+        model.show(.charging(level: 82), for: 60)
+        render(model, to: dir, name: "compact-charging", compact: true)
+        model.show(.unplugged(level: 82), for: 60)
+        render(model, to: dir, name: "compact-unplugged", compact: true)
+        model.show(.lowBattery(level: 15), for: 60)
+        render(model, to: dir, name: "compact-low-battery", compact: true)
+
+        renderSettings(model, to: dir)
+
         print("Snapshots written to \(dir.path)")
         return true
     }
 
     private static func render(_ model: NotchViewModel, to dir: URL, name: String, compact: Bool = false) {
         // Compact shots are cropped to the top strip, where the island is.
-        let size = CGSize(width: NotchViewModel.expandedSize.width + 80,
-                          height: compact ? model.notchSize.height + 22 : NotchViewModel.expandedSize.height + 40)
+        let size = CGSize(width: NotchViewModel.panelWidth,
+                          height: compact ? model.shapeSize.height + 22 : NotchViewModel.expandedSize.height + 40)
         // Grey backdrop stands in for the desktop so the black island is visible.
         let view = NotchView(model: model)
             .frame(width: size.width, height: size.height)
             .background(Color(white: 0.82))
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
-        guard let image = renderer.nsImage,
-              let tiff = image.tiffRepresentation,
-              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+        guard let cg = renderer.cgImage,
+              let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])
         else { return }
         try? png.write(to: dir.appendingPathComponent("\(name).png"))
+    }
+
+    /// A grouped `Form` is AppKit-backed and renders blank through `ImageRenderer`, so draw it offscreen.
+    private static func renderSettings(_ model: NotchViewModel, to dir: URL) {
+        let host = NSHostingView(rootView: SettingsView(settings: model.settings, launchAtLogin: model.launchAtLogin))
+        host.frame = CGRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        host.layoutSubtreeIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: dir.appendingPathComponent("settings-window.png"))
+    }
+
+    /// Redraws an app icon as a plain bitmap; the raw workspace icons dim the whole render.
+    private static func flattened(_ image: NSImage) -> NSImage {
+        let size = NSSize(width: 128, height: 128)
+        return NSImage(size: size, flipped: false) { rect in
+            image.draw(in: rect)
+            return true
+        }
     }
 
     private static func sampleArtwork() -> NSImage {

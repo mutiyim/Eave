@@ -4,3 +4,7 @@ build/
 *.xcodeproj/xcuserdata/
 .DS_Store
 dist/
+
+# Local design notes and agent workspaces
+docs/superpowers/
+.superpowers/

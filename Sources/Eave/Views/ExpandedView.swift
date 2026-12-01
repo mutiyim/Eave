@@ -15,7 +15,6 @@ struct ExpandedView: View {
                 case .mixer: MixerTabView(mixer: model.mixer)
                 case .calendar: CalendarTabView(calendar: model.calendar)
                 case .timer: TimerTabView(timer: model.timer)
-                case .settings: SettingsTabView(launchAtLogin: model.launchAtLogin)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -40,12 +39,6 @@ struct ExpandedView: View {
             HStack(spacing: 4) {
                 ForEach(NotchViewModel.Tab.rightTabs) { tab in
                     tabButton(tab)
-                }
-                if model.battery.hasBattery {
-                    BatteryIndicator(level: model.battery.level,
-                                     isCharging: model.battery.isCharging,
-                                     isPluggedIn: model.battery.isPluggedIn)
-                        .padding(.leading, 4)
                 }
             }
         }
@@ -79,48 +72,5 @@ private struct TabButton: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-    }
-}
-
-struct BatteryIndicator: View {
-    let level: Int
-    let isCharging: Bool
-    let isPluggedIn: Bool
-
-    private var color: Color {
-        if isCharging || isPluggedIn { return .green }
-        if level <= 20 { return .red }
-        return .white
-    }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text("\(level)%")
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(.white.opacity(0.85))
-            HStack(spacing: 1) {
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-                        .stroke(Color.white.opacity(0.45), lineWidth: 1)
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(color)
-                        .frame(width: max(2, 20 * CGFloat(level) / 100))
-                        .padding(2)
-                    if isCharging {
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.black)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 25, height: 12)
-                RoundedRectangle(cornerRadius: 1)
-                    .fill(Color.white.opacity(0.45))
-                    .frame(width: 1.5, height: 4)
-            }
-        }
     }
 }

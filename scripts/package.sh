@@ -8,6 +8,10 @@ cd "$(dirname "$0")/.."
 VERSION="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Resources/Info.plist)"
 APP="build/Eave.app"
 
+# Drop debug and local symbols. They carry absolute build paths, which would
+# publish the builder's macOS user name inside the released binary.
+strip -S -x "$APP/Contents/MacOS/Eave"
+
 # Signing. A personal "Apple Development" certificate carries your Apple ID
 # email in its name, and anyone can read it from a downloaded app, so releases
 # are signed ad hoc by default. Set EAVE_RELEASE_IDENTITY to a

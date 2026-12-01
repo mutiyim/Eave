@@ -13,12 +13,13 @@ struct NotchView: View {
                 .frame(width: size.width, height: size.height, alignment: .top)
                 .background(Color.black)
                 .clipShape(shape)
+                .compositingGroup()
                 .shadow(color: .black.opacity(model.isExpanded ? 0.45 : 0), radius: 14, y: 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
-        .animation(.notchSpring, value: model.isExpanded)
-        .animation(.notchSpring, value: model.compactActivity?.id)
+        .animation(model.isExpanded ? .notchOpen : .notchClose, value: model.isExpanded)
+        .animation(.notchActivity, value: model.compactActivity?.id)
     }
 
     @ViewBuilder

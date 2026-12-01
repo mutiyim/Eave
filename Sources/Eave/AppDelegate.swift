@@ -5,11 +5,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = NotchViewModel()
     private var notchController: NotchWindowController?
     private var statusItem: NSStatusItem?
+    private var settingsWindow: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let controller = NotchWindowController(model: model)
         controller.show()
         notchController = controller
+
+        settingsWindow = SettingsWindowController(model: model)
 
         setupStatusItem()
 
@@ -39,6 +42,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         about.isEnabled = false
         menu.addItem(about)
         menu.addItem(.separator())
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
         let dump = NSMenuItem(title: "Save Notification Debug Dump", action: #selector(saveNotificationDump), keyEquivalent: "")
         dump.target = self
         menu.addItem(dump)
@@ -46,6 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Quit Eave", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
+    }
+
+    @objc private func openSettings() {
+        settingsWindow?.show()
     }
 
     @objc private func saveNotificationDump() {

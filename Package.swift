@@ -8,6 +8,11 @@ let package = Package(
         .executableTarget(
             name: "Eave",
             path: "Sources/Eave"
+        ),
+        .testTarget(
+            name: "EaveTests",
+            dependencies: ["Eave"],
+            path: "Tests/EaveTests"
         )
     ]
 )

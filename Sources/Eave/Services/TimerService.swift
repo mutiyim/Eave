@@ -13,7 +13,12 @@ final class TimerService: ObservableObject {
     private var ticker: Timer?
 
     var isActive: Bool { total > 0 }
-    var progress: Double { total > 0 ? remaining / total : 0 }
+    /// Fraction left at `date`, finer than the once-a-second `remaining`.
+    func progress(at date: Date) -> Double {
+        guard total > 0 else { return 0 }
+        let left = endDate?.timeIntervalSince(date) ?? remaining
+        return min(max(left / total, 0), 1)
+    }
 
     func start(minutes: Double) {
         total = minutes * 60
@@ -40,6 +45,8 @@ final class TimerService: ObservableObject {
 
     func pause() {
         tick()
+        // Keep the exact time left, so the ring doesn't jump on pause or resume.
+        if let endDate { remaining = max(0, endDate.timeIntervalSinceNow) }
         ticker?.invalidate()
         ticker = nil
         endDate = nil

@@ -8,8 +8,8 @@ final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Owns the floating panel pinned to the notch and turns mouse movement into
-/// expand / collapse. While collapsed, the panel ignores the mouse so the menu
+/// Owns the floating panel pinned to the notch and turns mouse movement, clicks
+/// and trackpad swipes into actions. While collapsed, the panel ignores the mouse so the menu
 /// bar underneath keeps working.
 @MainActor
 final class NotchWindowController {
@@ -19,6 +19,15 @@ final class NotchWindowController {
     private var expandWork: DispatchWorkItem?
     private var collapseWork: DispatchWorkItem?
     private var recheckWork: DispatchWorkItem?
+    /// Orders the panel out once the island has retracted.
+    private var hideWork: DispatchWorkItem?
+    private var opening = IslandOpening()
+    private var swipe = SwipeRecognizer()
+    /// Where the current swipe started, decided when the fingers begin to move.
+    private var swipeOnIsland = false
+    private var swipeOverList = false
+    private var swipeOverRow = false
+    private var fileDrag = FileDrag(changeCount: NSPasteboard(name: .drag).changeCount)
     private var cancellables = Set<AnyCancellable>()
 
     /// The panel is always big enough for the expanded island plus room for its shadow.
@@ -184,6 +193,10 @@ final class NotchWindowController {
 
     private func setHidden(_ hidden: Bool) {
         guard model.isHiddenForFullScreen != hidden else { return }
+        hideWork?.cancel()
+        hideWork = nil
+        // Order front first, so growing back is visible.
+        if !hidden { panel.orderFrontRegardless() }
         model.setHiddenForFullScreen(hidden)
         if hidden {
             expandWork?.cancel()
@@ -191,9 +204,13 @@ final class NotchWindowController {
             collapseWork?.cancel()
             collapseWork = nil
             if model.isExpanded { model.isExpanded = false }
-            panel.orderOut(nil)
-        } else {
-            panel.orderFrontRegardless()
+            model.airDrop.isSending = false
+            model.isDraggingFromShelf = false
+            setSwipeHint(.zero)
+            schedule(&hideWork, after: Motion.retractDuration) { [weak self] in
+                self?.hideWork = nil
+                self?.panel.orderOut(nil)
+            }
         }
     }
 
@@ -236,14 +253,38 @@ final class NotchWindowController {
         return CGSize(width: 190, height: max(menuBar, 24))
     }
 
-    // MARK: - Hover handling
+    // MARK: - Pointer handling
 
     private func installMouseMonitors() {
-        let handler: (NSEvent) -> Void = { [weak self] _ in self?.mouseMoved() }
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp], handler: handler) {
+        let handler: (NSEvent) -> Void = { [weak self] event in
+            switch event.type {
+            case .scrollWheel: self?.scrolled(event)
+            case .leftMouseDown:
+                self?.fileDrag.reset(changeCount: NSPasteboard(name: .drag).changeCount)
+                self?.clicked()
+            case .leftMouseDragged:
+                self?.trackFileDrag()
+                self?.mouseMoved()
+            case .leftMouseUp:
+                self?.fileDrag.reset(changeCount: NSPasteboard(name: .drag).changeCount)
+                // The drop may still be on its way.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.model.endFileDrag() }
+                self?.mouseMoved()
+            default:
+                // A plain move: no button is down, whatever we may have missed.
+                if NSEvent.pressedMouseButtons == 0 {
+                    self?.model.endFileDrag()
+                    self?.model.isDraggingFromShelf = false
+                }
+                self?.mouseMoved()
+            }
+        }
+        // Global for the collapsed island (the panel ignores the mouse), local for the open one.
+        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp, .scrollWheel]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: events, handler: handler) {
             monitors.append(global)
         }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp], handler: { event in
+        if let local = NSEvent.addLocalMonitorForEvents(matching: events, handler: { event in
             handler(event)
             return event
         }) {
@@ -263,6 +304,38 @@ final class NotchWindowController {
         return model.isExpanded ? rect.insetBy(dx: -14, dy: -14) : rect.insetBy(dx: -6, dy: -4)
     }
 
+    /// A click on the notch or the compact island opens it, in both modes. No
+    /// slack around it: the menu bar next to it is not ours.
+    private func clicked() {
+        guard !model.isExpanded, !model.isHiddenForFullScreen, screenFrame != .zero else { return }
+        let size = model.shapeSize
+        let island = NSRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - size.height,
+                            width: size.width, height: size.height + 4)
+        guard island.contains(NSEvent.mouseLocation) else { return }
+        expandWork?.cancel()
+        setExpanded(true)
+    }
+
+    /// The collapsed panel ignores the mouse, so a file drag is noticed here
+    /// and the island opens before the pointer gets there.
+    private func trackFileDrag() {
+        guard model.settings.fileShelf, !model.isHiddenForFullScreen, !model.isDraggingFromShelf,
+              NSEvent.pressedMouseButtons != 0 else { return }
+        let pasteboard = NSPasteboard(name: .drag)
+        guard fileDrag.isUnderWay(changeCount: pasteboard.changeCount, hasFiles: { pasteboard.carriesFiles })
+        else { return }
+        model.beginFileDrag(pasteboard)
+        let near = model.isExpanded ? hotRect()
+            : hotRect().insetBy(dx: -60, dy: -(model.notchSize.height + 20))
+        guard near.contains(NSEvent.mouseLocation) else { return }
+        expandWork?.cancel()
+        if !model.isExpanded {
+            setExpanded(true, tab: .shelf)
+        } else if model.tab != .shelf {
+            withAnimation(.notchTab) { model.tab = .shelf }
+        }
+    }
+
     private func mouseMoved() {
         followPointerIfNeeded()
         guard !model.isHiddenForFullScreen else { return }
@@ -271,16 +344,20 @@ final class NotchWindowController {
         if model.isExpanded {
             // Keep the island open while a button is held, e.g. while scrubbing
             // the progress bar and the pointer drifts outside.
-            if inside || NSEvent.pressedMouseButtons != 0 {
+            if inside || NSEvent.pressedMouseButtons != 0 || model.holdsIslandOpen {
                 collapseWork?.cancel()
                 collapseWork = nil
             } else if collapseWork == nil {
-                schedule(&collapseWork, after: 0.25) { [weak self] in self?.setExpanded(false) }
+                schedule(&collapseWork, after: 0.25) { [weak self] in
+                    guard let self else { return }
+                    if self.model.holdsIslandOpen { self.collapseWork = nil } else { self.setExpanded(false) }
+                }
             }
-        } else {
-            if inside {
+        } else if !model.isFileDrag {
+            if let delay = opening.pointerMoved(inside: inside, mode: model.settings.openMode,
+                                                delay: model.settings.openingDelay) {
                 if expandWork == nil {
-                    schedule(&expandWork, after: 0.08) { [weak self] in self?.setExpanded(true) }
+                    schedule(&expandWork, after: delay) { [weak self] in self?.setExpanded(true) }
                 }
             } else {
                 expandWork?.cancel()
@@ -289,17 +366,89 @@ final class NotchWindowController {
         }
     }
 
+    // MARK: - Swipes
+
+    private func scrolled(_ event: NSEvent) {
+        guard model.settings.swipeGestures, !model.isHiddenForFullScreen else { return }
+        let input = SwipeInput(event)
+        if input.phase == .began, !input.isMomentum {
+            swipeOnIsland = hotRect().contains(NSEvent.mouseLocation)
+            let point = panel.convertPoint(fromScreen: NSEvent.mouseLocation)
+            swipeOverList = model.isExpanded && panel.contentView?.hasScrollableList(at: point) == true
+            swipeOverRow = model.isExpanded && panel.contentView?.hasScrollableList(at: point, sideways: true) == true
+            // Don't let a pending hover open the island in the middle of the gesture.
+            if swipeOnIsland {
+                expandWork?.cancel()
+                expandWork = nil
+            }
+        }
+        guard swipeOnIsland else { return }
+        let direction = swipe.handle(input)
+        if let direction, let action = swipeAction(direction) { perform(action) }
+
+        var hint = CGSize.zero
+        if !model.isExpanded, let pull = swipe.pull, swipeAction(pull.direction) != nil {
+            hint = Motion.swipeHint(pull.direction, progress: pull.progress, reduced: Motion.isReduced)
+        }
+        setSwipeHint(hint)
+    }
+
+    private func swipeAction(_ direction: SwipeDirection) -> SwipeAction? {
+        var track: NowPlaying?
+        switch model.compactActivity {
+        case .media, .trackChange: track = model.media.nowPlaying
+        default: break
+        }
+        return SwipeAction(direction, isExpanded: model.isExpanded, tab: model.tab,
+                           track: track, overList: swipeOverList, overRow: swipeOverRow, tabs: model.tabs)
+    }
+
+    private func perform(_ action: SwipeAction) {
+        if action.holdsIslandShut {
+            opening.holdShut()
+            expandWork?.cancel()
+            expandWork = nil
+        }
+        switch action {
+        case .nextTrack: model.media.nextTrack()
+        case .previousTrack: model.media.previousTrack()
+        case .open:
+            setExpanded(true) // has its own haptic
+            return
+        case .close:
+            collapseWork?.cancel()
+            setExpanded(false)
+        case .show(let tab):
+            withAnimation(.notchTab) { model.tab = tab }
+        }
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+
+    private func setSwipeHint(_ hint: CGSize) {
+        guard model.swipeHint != hint else { return }
+        withAnimation(.notchSwipeHint) { model.swipeHint = hint }
+    }
+
     private func schedule(_ slot: inout DispatchWorkItem?, after delay: TimeInterval, _ action: @escaping () -> Void) {
         let work = DispatchWorkItem(block: action)
         slot = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    private func setExpanded(_ expanded: Bool) {
+    private func setExpanded(_ expanded: Bool, tab: NotchViewModel.Tab? = nil) {
         expandWork = nil
         collapseWork = nil
-        guard model.isExpanded != expanded else { return }
-        if expanded { model.prepareForExpand() }
+        guard model.isExpanded != expanded, !(expanded && model.isHiddenForFullScreen) else { return }
+        if !expanded {
+            // In case AirDrop or a drag never reported back: closing lets go.
+            model.airDrop.isSending = false
+            model.isDraggingFromShelf = false
+        }
+        if expanded {
+            opening.opened()
+            // Opening for a drag leaves a waiting notification alone.
+            if let tab { model.tab = tab } else { model.prepareForExpand() }
+        }
         withAnimation(expanded ? .notchOpen : .notchClose) { model.isExpanded = expanded }
         if expanded {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)

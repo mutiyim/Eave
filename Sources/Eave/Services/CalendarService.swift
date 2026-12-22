@@ -122,7 +122,7 @@ final class CalendarService: ObservableObject {
     private static func makeEvent(_ event: EKEvent) -> CalendarEvent {
         CalendarEvent(
             id: "\(event.eventIdentifier ?? UUID().uuidString)-\(event.startDate.timeIntervalSince1970)",
-            title: event.title?.isEmpty == false ? event.title : "Untitled event",
+            title: event.title?.isEmpty == false ? event.title : String(localized: "Untitled event"),
             start: event.startDate,
             end: event.endDate,
             isAllDay: event.isAllDay,
@@ -161,16 +161,16 @@ final class CalendarService: ObservableObject {
 extension CalendarEvent {
     /// "in 12m", "in 1h 5m", "now", or "" once it is far away.
     func relativeLabel(at date: Date = Date()) -> String {
-        if isHappening(at: date) { return "now" }
+        if isHappening(at: date) { return String(localized: "now") }
         let minutes = Int((start.timeIntervalSince(date) / 60).rounded(.up))
-        if minutes <= 0 { return "now" }
-        if minutes < 60 { return "in \(minutes)m" }
+        if minutes <= 0 { return String(localized: "now") }
+        if minutes < 60 { return String(localized: "in \(minutes)m") }
         let hours = minutes / 60, rest = minutes % 60
-        return rest == 0 ? "in \(hours)h" : "in \(hours)h \(rest)m"
+        return rest == 0 ? String(localized: "in \(hours)h") : String(localized: "in \(hours)h \(rest)m")
     }
 
     var timeRangeText: String {
-        if isAllDay { return "All day" }
+        if isAllDay { return String(localized: "All day") }
         let formatter = DateFormatter()
         formatter.dateStyle = .none
         formatter.timeStyle = .short

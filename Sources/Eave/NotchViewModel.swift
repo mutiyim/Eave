@@ -12,6 +12,8 @@ enum TransientEvent: Equatable {
 
 /// What the compact (not hovered) island is currently showing, by priority.
 enum CompactActivity: Equatable {
+    /// A volume or brightness key was pressed.
+    case level(LevelReading)
     case transient(TransientEvent)
     case notification(NotificationItem)
     /// A new song started: the island grows downward for a few seconds.
@@ -24,6 +26,8 @@ enum CompactActivity: Equatable {
 
     var id: String {
         switch self {
+        // Same id while a key repeats, so only the bar moves.
+        case .level(let l): return "level-\(l.kind.rawValue)"
         case .transient(let e): return "transient-\(e)"
         case .notification(let n): return "notification-\(n.id)"
         case .trackChange(let n): return "track-\(n.trackKey)"
@@ -38,15 +42,35 @@ enum CompactActivity: Equatable {
 @MainActor
 final class NotchViewModel: ObservableObject {
     enum Tab: String, CaseIterable, Identifiable {
-        case home, notifications, mixer, calendar, timer
+        case home, shelf, notifications, mixer, calendar, timer
         var id: String { rawValue }
-        /// Tabs left of the notch: just Home.
-        static let leftTabs: [Tab] = [.home]
+        /// Read out by VoiceOver for the tab button.
+        var title: String {
+            switch self {
+            case .home: return String(localized: "Home")
+            case .shelf: return String(localized: "Shelf")
+            case .notifications: return String(localized: "Notifications")
+            case .mixer: return String(localized: "Mixer")
+            case .calendar: return String(localized: "Calendar")
+            case .timer: return String(localized: "Timer")
+            }
+        }
+        /// Tabs left of the notch.
+        static let leftTabs: [Tab] = [.home, .shelf]
         /// Tabs right of the notch, so neither side runs under it.
         static let rightTabs: [Tab] = [.notifications, .calendar, .timer, .mixer]
+        /// Left to right as the header shows them.
+        static let displayOrder = leftTabs + rightTabs
+        /// Where this tab's content rests while `selected` is showing:
+        /// -1 to its left, 0 in place, 1 to its right.
+        func side(of selected: Tab) -> Int {
+            let order = Self.displayOrder
+            return (order.firstIndex(of: self)! - order.firstIndex(of: selected)!).signum()
+        }
         var symbol: String {
             switch self {
             case .home: return "house.fill"
+            case .shelf: return "tray.fill"
             case .notifications: return "bell.fill"
             case .mixer: return "slider.horizontal.3"
             case .calendar: return "calendar"
@@ -61,15 +85,30 @@ final class NotchViewModel: ObservableObject {
     static let panelWidth: CGFloat = expandedSize.width + 80
     static let collapsedTopRadius: CGFloat = 6
     static let expandedTopRadius: CGFloat = 12
+    /// Narrowest side that fits the level bar and its percentage.
+    static let levelSideWidth: CGFloat = 100
+    /// Narrowest side that fits "10 dk sonra", scaled down.
+    static let eventSideWidth: CGFloat = 56
 
     @Published var isExpanded = false
     @Published var tab: Tab = .home
+    /// Sideways shift and downward stretch of the compact island during a swipe.
+    @Published var swipeHint = CGSize.zero
     /// True while the frontmost app is full screen on the island's display.
     @Published private(set) var isHiddenForFullScreen = false
     @Published private(set) var notchSize = CGSize(width: 185, height: 32)
     @Published private(set) var transient: TransientEvent?
     @Published private(set) var isWidthPreviewActive = false
     @Published private(set) var trackBanner: NowPlaying?
+    @Published private(set) var level: LevelReading?
+    /// A file is being dragged, so the shelf shows its drop targets.
+    @Published private(set) var isFileDrag = false
+    @Published private(set) var dragOffersAirDrop = false
+    @Published var dropTarget: DropTarget?
+    /// These keep the island open while the pointer is elsewhere.
+    var isDraggingFromShelf = false
+    var isShelfMenuOpen = false
+    var holdsIslandOpen: Bool { isDraggingFromShelf || isShelfMenuOpen || airDrop.isSending }
 
     let media = MediaService()
     let battery = BatteryService()
@@ -77,6 +116,12 @@ final class NotchViewModel: ObservableObject {
     let calendar = CalendarService()
     let notifications = NotificationService()
     let mixer = MixerService()
+    let levelKeys = LevelKeyService()
+    /// In memory for `--snapshot`, so snapshot runs never touch the real shelf.
+    let shelf = ShelfStore(directory: CommandLine.arguments.contains("--snapshot") ? nil : ShelfStore.defaultDirectory)
+    let airDrop = AirDrop()
+    /// Checks on its own only once the app delegate starts it, never in `--snapshot` runs.
+    let updates = UpdateChecker(defaults: CommandLine.arguments.contains("--snapshot") ? nil : .standard)
     /// Not applied in `--snapshot` runs, which must not touch Login Items.
     let launchAtLogin = LaunchAtLoginService(applyDefault: !CommandLine.arguments.contains("--snapshot"))
     /// In memory for `--snapshot`, so snapshot runs never touch real preferences.
@@ -86,6 +131,7 @@ final class NotchViewModel: ObservableObject {
     private var transientWork: DispatchWorkItem?
     private var widthPreviewWork: DispatchWorkItem?
     private var trackBannerWork: DispatchWorkItem?
+    private var levelWork: DispatchWorkItem?
     private var trackDetector = TrackChangeDetector()
     private var batteryAlerts = BatteryAlertTracker()
 
@@ -99,6 +145,15 @@ final class NotchViewModel: ObservableObject {
         mixer.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         launchAtLogin.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         settings.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
+        shelf.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
+
+        settings.$fileShelf
+            .sink { [weak self] enabled in
+                guard let self, !enabled else { return }
+                self.endFileDrag()
+                if self.tab == .shelf { self.tab = .home }
+            }
+            .store(in: &cancellables)
 
         // Services that poll only do so while their part of the UI is on screen.
         Publishers.CombineLatest($isExpanded, $tab)
@@ -163,6 +218,27 @@ final class NotchViewModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
+    /// Not in `init`: `--snapshot` runs and tests must never tap the keyboard.
+    func startLevelKeys() {
+        levelKeys.isIslandHidden = { [weak self] in self?.isHiddenForFullScreen ?? true }
+        levelKeys.onChange = { [weak self] in self?.showLevel($0) }
+        settings.$showLevels.combineLatest(notifications.$isTrusted) { $0 && $1 }
+            .sink { [weak self] in self?.levelKeys.setEnabled($0) }
+            .store(in: &cancellables)
+    }
+
+    /// Shows a level and restarts its timeout.
+    func showLevel(_ reading: LevelReading, for seconds: TimeInterval = 1.5) {
+        levelWork?.cancel()
+        // A repeat only moves the bar, which has its own animation.
+        if level?.kind == reading.kind { level = reading } else { withAnimation(.notchActivity) { level = reading } }
+        let work = DispatchWorkItem { [weak self] in
+            withAnimation(.notchActivity) { self?.level = nil }
+        }
+        levelWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
     /// Shows the width preview and restarts its 2 s timeout.
     private func showWidthPreview() {
         widthPreviewWork?.cancel()
@@ -197,6 +273,7 @@ final class NotchViewModel: ObservableObject {
     }
 
     var compactActivity: CompactActivity? {
+        if let level { return .level(level) }
         if isWidthPreviewActive { return .widthPreview }
         if let transient { return .transient(transient) }
         if let item = notifications.active { return .notification(item) }
@@ -216,17 +293,35 @@ final class NotchViewModel: ObservableObject {
     var compactSideWidth: CGFloat {
         let widths = Self.sideWidths(base: settings.compactSideWidth, notchWidth: notchSize.width, panelWidth: Self.panelWidth)
         if case .notification = compactActivity { return widths.notification }
+        if case .level = compactActivity { return max(widths.compact, Self.levelSideWidth) }
+        if case .event = compactActivity { return max(widths.compact, Self.eventSideWidth) }
         return widths.compact
+    }
+
+    /// The tabs the header shows, left to right.
+    var tabs: [Tab] {
+        Tab.displayOrder.filter { $0 != .shelf || settings.fileShelf }
+    }
+
+    func beginFileDrag(_ pasteboard: NSPasteboard) {
+        guard !isFileDrag else { return }
+        dragOffersAirDrop = AirDrop.canSend(pasteboard.fileURLs)
+        isFileDrag = true
+    }
+
+    func endFileDrag() {
+        if isFileDrag { isFileDrag = false }
+        if dropTarget != nil { dropTarget = nil }
     }
 
     /// Called right before the island opens: a fresh notification opens its tab.
     func prepareForExpand() {
         // Always reopen on Home (reset here, not on collapse, so the closing animation keeps its content).
-        tab = .home
-        if notifications.active != nil {
-            tab = .notifications
-            notifications.dismissActive()
-        }
+        let hasNotification = notifications.active != nil
+        var instant = Transaction(animation: nil)
+        instant.disablesAnimations = true
+        withTransaction(instant) { tab = hasNotification ? .notifications : .home }
+        if hasNotification { notifications.dismissActive() }
     }
 
     var topRadius: CGFloat {
@@ -255,10 +350,4 @@ final class NotchViewModel: ObservableObject {
         }
         return CGSize(width: notchSize.width + ears, height: notchSize.height)
     }
-}
-
-extension Animation {
-    static let notchOpen = Animation.spring(duration: 0.42, bounce: 0.2)
-    static let notchClose = Animation.spring(duration: 0.32, bounce: 0)
-    static let notchActivity = Animation.smooth(duration: 0.38)
 }

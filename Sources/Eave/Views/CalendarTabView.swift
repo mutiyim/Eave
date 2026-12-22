@@ -6,15 +6,15 @@ struct CalendarTabView: View {
     var body: some View {
         switch calendar.access {
         case .notDetermined:
-            message(symbol: "calendar", title: "See your upcoming events here",
-                    button: "Allow Calendar Access", action: calendar.requestAccess)
+            message(symbol: "calendar", title: String(localized: "See your upcoming events here"),
+                    button: String(localized: "Allow Calendar Access"), action: calendar.requestAccess)
         case .denied:
-            message(symbol: "calendar.badge.exclamationmark", title: "Calendar access is turned off",
-                    button: "Open Settings", action: calendar.openPrivacySettings)
+            message(symbol: "calendar.badge.exclamationmark", title: String(localized: "Calendar access is turned off"),
+                    button: String(localized: "Open Settings"), action: calendar.openPrivacySettings)
         case .granted:
             if calendar.events.isEmpty {
-                message(symbol: "checkmark.circle", title: "Nothing else today or tomorrow",
-                        button: "Open Calendar", action: calendar.openCalendarApp)
+                message(symbol: "checkmark.circle", title: String(localized: "Nothing else today or tomorrow"),
+                        button: String(localized: "Open Calendar"), action: calendar.openCalendarApp)
             } else {
                 eventList
             }
@@ -53,7 +53,7 @@ private struct EventRow: View {
 
     private var dayLabel: String? {
         if Calendar.current.isDateInToday(event.start) || event.isHappening() { return nil }
-        if Calendar.current.isDateInTomorrow(event.start) { return "Tomorrow" }
+        if Calendar.current.isDateInTomorrow(event.start) { return String(localized: "Tomorrow") }
         return event.start.formatted(.dateTime.weekday(.abbreviated))
     }
 
@@ -86,7 +86,7 @@ private struct EventRow: View {
                     .foregroundStyle(event.isHappening() ? Color(nsColor: event.color) : .white.opacity(0.5))
             }
             if let url = event.joinURL {
-                PillButton(title: "Join", symbol: "video.fill", tint: .green) {
+                PillButton(title: String(localized: "Join"), symbol: "video.fill", tint: .green) {
                     NSWorkspace.shared.open(url)
                 }
             }

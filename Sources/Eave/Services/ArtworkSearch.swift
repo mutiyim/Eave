@@ -25,7 +25,12 @@ enum ArtworkSearch {
 
     private struct Response: Decodable { let results: [Item] }
 
+    /// Privacy promise: titles from other apps (a browser's video titles, say)
+    /// are never sent to Apple.
+    static func mayLookUp(_ app: PlayerApp) -> Bool { app.isScriptable }
+
     static func find(for state: NowPlaying) async -> (NSImage?, String) {
+        guard mayLookUp(state.app) else { return (nil, "search skipped: not Music or Spotify") }
         guard !state.artist.isEmpty, !state.title.isEmpty || !state.album.isEmpty else {
             return (nil, "search skipped: no artist or title")
         }

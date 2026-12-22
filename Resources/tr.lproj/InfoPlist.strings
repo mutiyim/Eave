@@ -1,0 +1,4 @@
+"NSAppleEventsUsageDescription" = "Eave, Müzik ve Spotify’da çalan parçayı okur ve çalmayı çentikten denetler.";
+"NSAudioCaptureUsageDescription" = "Eave uygulamaların ses düzeyini ayrı ayrı değiştirir. Bunun için seslerini yönlendirmesi gerekir; macOS bunu sistem sesi kaydı sayar. Hiçbir şey kaydedilmez veya saklanmaz.";
+"NSCalendarsFullAccessUsageDescription" = "Eave yaklaşan etkinliklerinizi çentikte gösterir ve başlamadan kısa süre önce hatırlatır.";
+"NSCalendarsUsageDescription" = "Eave yaklaşan etkinliklerinizi çentikte gösterir ve başlamadan kısa süre önce hatırlatır.";

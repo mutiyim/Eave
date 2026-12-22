@@ -4,7 +4,7 @@ import SwiftUI
 /// The regular Settings window. Created on first use and reused afterwards.
 @MainActor
 final class SettingsWindowController {
-    static let title = "Eave Settings"
+    static let title = String(localized: "Eave Settings")
 
     private let model: NotchViewModel
     private var window: NSWindow?
@@ -16,7 +16,8 @@ final class SettingsWindowController {
     func show() {
         if window == nil {
             let hosting = NSHostingController(
-                rootView: SettingsView(settings: model.settings, launchAtLogin: model.launchAtLogin)
+                rootView: SettingsView(settings: model.settings, launchAtLogin: model.launchAtLogin,
+                                       notifications: model.notifications, updates: model.updates)
             )
             // The window follows the content height as rows come and go.
             hosting.sizingOptions = [.preferredContentSize]

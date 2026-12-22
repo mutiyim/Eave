@@ -3,21 +3,25 @@ import SwiftUI
 /// The hovered island: a header row that wraps around the notch, then the active tab.
 struct ExpandedView: View {
     @ObservedObject var model: NotchViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var tabSelection
 
     var body: some View {
         VStack(spacing: 0) {
             header
                 .frame(height: model.notchSize.height)
-            Group {
-                switch model.tab {
-                case .home: MediaPlayerView(media: model.media)
-                case .notifications: NotificationsTabView(service: model.notifications)
-                case .mixer: MixerTabView(mixer: model.mixer)
-                case .calendar: CalendarTabView(calendar: model.calendar)
-                case .timer: TimerTabView(timer: model.timer)
+            // One lasting slot per tab. Its offset depends only on which side of the
+            // selection it is, so content always moves in the direction of travel.
+            ZStack {
+                ForEach(model.tabs) { tab in
+                    ZStack {
+                        if tab == model.tab { content(of: tab).transition(.opacity) }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .geometryGroup()
+                    .offset(x: reduceMotion ? 0 : CGFloat(tab.side(of: model.tab)) * 24)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, 28)
             .padding(.bottom, 14)
             .padding(.top, 6)
@@ -26,11 +30,36 @@ struct ExpandedView: View {
         .foregroundStyle(.white)
     }
 
+    @ViewBuilder
+    private func content(of tab: NotchViewModel.Tab) -> some View {
+        switch tab {
+        case .home: MediaPlayerView(media: model.media)
+        case .shelf: ShelfTabView(model: model, shelf: model.shelf)
+        case .notifications: NotificationsTabView(service: model.notifications)
+        case .mixer: MixerTabView(mixer: model.mixer)
+        case .calendar: CalendarTabView(calendar: model.calendar)
+        case .timer: TimerTabView(timer: model.timer)
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 0) {
             HStack(spacing: 4) {
-                ForEach(NotchViewModel.Tab.leftTabs) { tab in
+                ForEach(model.tabs.filter(NotchViewModel.Tab.leftTabs.contains)) { tab in
                     tabButton(tab)
+                }
+                if let level = model.level {
+                    HStack(spacing: 6) {
+                        Image(systemName: level.symbol).symbolSwap(level.symbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(width: 20, alignment: .leading)
+                            .accessibilityHidden(true)
+                        // With two tabs on this side there is no room for the number.
+                        LevelBar(level: level, showsPercent: !model.settings.fileShelf)
+                    }
+                    .frame(width: model.settings.fileShelf ? 66 : 104)
+                    .padding(.leading, 6)
+                    .transition(.opacity)
                 }
             }
             // Extra room on both sides: the visible notch is a little wider than
@@ -47,16 +76,20 @@ struct ExpandedView: View {
     }
 
     private func tabButton(_ tab: NotchViewModel.Tab) -> some View {
-        TabButton(symbol: tab.symbol, isSelected: model.tab == tab) {
-            withAnimation(.snappy(duration: 0.25)) { model.tab = tab }
+        // With Reduce Motion each capsule has its own id, so it fades instead of sliding.
+        TabButton(symbol: tab.symbol, isSelected: model.tab == tab,
+                  selectionID: reduceMotion ? tab.rawValue : "selection", namespace: tabSelection) {
+            withAnimation(.notchTab) { model.tab = tab }
         }
-        .accessibilityLabel(tab.rawValue.capitalized)
+        .accessibilityLabel(tab.title)
     }
 }
 
 private struct TabButton: View {
     let symbol: String
     let isSelected: Bool
+    let selectionID: String
+    let namespace: Namespace.ID
     let action: () -> Void
     @State private var isHovered = false
 
@@ -65,12 +98,17 @@ private struct TabButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
                 .frame(width: 26, height: 22)
-                .background(
-                    Capsule().fill(Color.white.opacity(isSelected ? 0.18 : (isHovered ? 0.08 : 0)))
-                )
+                .background {
+                    if isSelected {
+                        Capsule().fill(Color.white.opacity(0.18))
+                            .matchedGeometryEffect(id: selectionID, in: namespace)
+                    } else {
+                        Capsule().fill(Color.white.opacity(isHovered ? 0.08 : 0))
+                    }
+                }
                 .foregroundStyle(isSelected ? .white : .white.opacity(0.6))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressButtonStyle(scale: 0.94))
         .onHover { isHovered = $0 }
     }
 }

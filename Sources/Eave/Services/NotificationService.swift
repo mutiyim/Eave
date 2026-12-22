@@ -44,7 +44,7 @@ final class NotificationService: ObservableObject {
 
     init() {
         if !CommandLine.arguments.contains("--snapshot") {
-            DiagnosticsLog.write("started \(Bundle.main.bundlePath) trusted=\(isTrusted)")
+            DiagnosticsLog.write("started trusted=\(isTrusted)")
         }
         // Banners stay up for ~5 s, so once a second is enough to catch them.
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
@@ -412,17 +412,23 @@ final class AppDirectory {
     private var lastScan = Date.distantPast
 
     /// The app's name in the user's language (what Notification Center shows).
-    /// Eave itself is English-only, so FileManager.displayName would give English names.
+    /// Matched against the system's languages, not Eave's: a language picked for
+    /// Eave alone must not change how banners are read.
     static func displayName(of url: URL) -> String {
         if let bundle = Bundle(url: url),
            let language = Bundle.preferredLocalizations(from: bundle.localizations,
-                                                       forPreferences: Locale.preferredLanguages).first {
+                                                       forPreferences: systemLanguages).first {
             for key in ["CFBundleDisplayName", "CFBundleName"] {
                 if let value = localizedInfoValue(key, in: bundle, language: language) { return normalize(value) }
             }
         }
         let name = FileManager.default.displayName(atPath: url.path)
         return normalize(name.hasSuffix(".app") ? String(name.dropLast(4)) : name)
+    }
+
+    private static var systemLanguages: [String] {
+        CFPreferencesCopyValue("AppleLanguages" as CFString, kCFPreferencesAnyApplication,
+                               kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String] ?? Locale.preferredLanguages
     }
 
     private static func localizedInfoValue(_ key: String, in bundle: Bundle, language: String) -> String? {

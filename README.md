@@ -6,7 +6,7 @@
 
 A Dynamic Island for the MacBook notch, written from scratch in Swift and SwiftUI.
 
-Eave sits on top of the hardware notch. It stays invisible until there is something to show, grows into a compact "live activity" while music plays or a timer runs, and opens into a small control panel when you hover over it.
+Eave sits on top of the hardware notch. It stays invisible until there is something to show, grows into a compact "live activity" while music plays or a timer runs, and opens into a small control panel when you hover over it or click it.
 
 <p align="center">
   <img src="docs/screenshots/expanded-media.png" width="600" alt="Open island with the media player">
@@ -21,6 +21,8 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 | <img src="docs/screenshots/expanded-calendar.png" width="400" alt="Calendar tab"> | <img src="docs/screenshots/expanded-timer.png" width="400" alt="Timer tab"> |
 | **Timer presets** | **Settings window** |
 | <img src="docs/screenshots/expanded-timer-idle.png" width="400" alt="Timer presets"> | <img src="docs/screenshots/settings-window.png" width="300" alt="Settings window"> |
+| **File shelf** | **Dropping a file** |
+| <img src="docs/screenshots/expanded-shelf.png" width="400" alt="Shelf tab with four files"> | <img src="docs/screenshots/expanded-shelf-drop.png" width="400" alt="Drop targets for the shelf and AirDrop"> |
 
 ### Live activities around the notch
 
@@ -31,25 +33,32 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 | New message | <img src="docs/screenshots/compact-notification.png" width="460" alt="Compact notification"> |
 | Meeting soon | <img src="docs/screenshots/compact-event.png" width="460" alt="Compact calendar reminder"> |
 | Timer running | <img src="docs/screenshots/compact-timer.png" width="460" alt="Compact timer"> |
+| Volume keys | <img src="docs/screenshots/compact-volume.png" width="460" alt="Compact volume level"> |
+| Brightness keys | <img src="docs/screenshots/compact-brightness.png" width="460" alt="Compact brightness level"> |
 | Charger plugged in | <img src="docs/screenshots/compact-charging.png" width="460" alt="Compact charging banner"> |
 | Charger unplugged | <img src="docs/screenshots/compact-unplugged.png" width="460" alt="Compact unplugged banner"> |
 | Battery low | <img src="docs/screenshots/compact-low-battery.png" width="460" alt="Compact low battery banner"> |
 
 ## Features
 
-- **Hover to expand.** The island springs open when the pointer reaches the notch and closes when it leaves. While collapsed it ignores the mouse, so the menu bar under it keeps working.
-- **Now playing.** Track, artist, artwork, the player it comes from, a progress bar you can click or drag to seek, and play/pause/next/previous for **Apple Music** and **Spotify**.
+- **Hover or click to expand.** The island springs open when the pointer rests on the notch, after a delay you can set (0 to 1 s, 0.3 s by default), and closes when it leaves. If it opens by accident, set it to open only on click. A click opens it right away in either mode. While collapsed it ignores the mouse, so the menu bar beside it keeps working.
+- **File shelf.** Drag files to the notch to park them, drag them out again anywhere, or drop them on the AirDrop target. The shelf only points to your files: it never copies, moves or deletes them, and dragging one out always copies. Files that don't exist yet, such as a photo dragged from Photos or an attachment from Mail, are saved by Eave first. It holds 50 files and keeps them across restarts.
+- **Swipe gestures.** Two fingers on the trackpad, with the pointer over the island: swipe sideways to skip tracks or change tabs, down to open, up to close. A switch in Settings turns them off.
+- **Now playing.** Whatever macOS reports as playing: Apple Music, Spotify, YouTube and other video in a browser, podcasts, any player. Track, artist, artwork, the app it comes from, a progress bar you can click or drag to seek, and play/pause/next/previous. Controls a source doesn't support are dimmed.
 - **Live activities.** Album art and an animated equalizer around the notch while music plays, with bars colored from the album cover. When the song changes, the island grows down for a few seconds to show the new title and artist. It also shows a countdown while a timer runs or a meeting is about to start.
 - **Notifications.** New Messages, Mail, Calendar (and any other app's) banners appear around the notch. Hover to read the whole message in the Notifications tab, click to open it. Needs the Accessibility permission.
 - **Per-app volume.** A mixer tab lists every app that is playing sound, with its own 0–150% slider and mute. macOS has no built-in way to do this. Eave uses Core Audio process taps (macOS 14.2+), and only for apps whose volume you changed.
 - **Calendar.** Today's and tomorrow's events with a one-click **Join** button for Zoom, Meet, Teams and Webex links. Ten minutes before an event, the island shows a countdown around the notch.
 - **Timer.** 1/5/10/25 minute presets, pause/resume, +1 min, and a sound when time is up.
+- **Volume and brightness.** The volume, mute and brightness keys show a slim level bar in the island instead of the macOS overlay, with the same 16 steps (quarter steps with Shift+Option). Whenever Eave can't change a level itself, the key goes to macOS as usual. Needs the Accessibility permission; a switch in Settings turns it off.
 - **Battery alerts.** A short banner when you plug in or unplug the charger, and when the battery drops below 20%.
-- **Settings window.** Open it from the drop icon in the menu bar (⌘,). Change the width of the live activities, choose the display, hide the island in full screen, and turn launch at login on or off.
+- **Settings window.** Open it from the drop icon in the menu bar (⌘,). Choose how the island opens, turn swipe gestures on or off, change the width of the live activities, choose the display, hide the island in full screen, turn launch at login on or off, and check for updates.
 - **Multiple displays.** Keep the island on the main display, or let it follow the display you are working on. It fits the real notch where there is one and draws a virtual notch elsewhere.
 - **Full screen.** The island hides while an app is full screen on its display, and comes back when you leave. A switch in Settings turns this off.
 - **Launch at login.** On by default, with a switch in Settings.
-- **Light on resources.** About 23 MB of memory and well under 1% CPU at idle. Polling runs only while the matching tab is on screen; otherwise Eave waits for system events, and the equalizer animation runs in Core Animation, at up to 120 Hz on ProMotion displays.
+- **Languages.** English, Turkish and German, following your macOS language. You can also pick one for Eave alone in **System Settings → General → Language & Region → Applications**.
+- **Update check.** Once a day Eave asks GitHub whether a newer release is out. If there is one, the menu bar menu and Settings link to its release page; nothing is downloaded or installed for you. **Check for Updates…** asks right away, and a switch in Settings turns the daily check off.
+- **Light on resources.** About 22 MB of memory after launch and up to 60 MB once every tab has been used, plus 8 MB for the helper that reads what is playing. CPU use is close to zero at idle and around 2% while music plays. Polling runs only while the matching tab is on screen; otherwise Eave waits for system events, and the equalizer animation runs in Core Animation, at up to 120 Hz on ProMotion displays.
 - Runs as a menu bar accessory (no Dock icon), on every Space.
 
 ## Requirements
@@ -67,15 +76,26 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 
 Eave starts at login from then on. You can turn that off in Settings.
 
-To update, replace the app in Applications with the new version. Releases are not signed with a paid Apple developer certificate, so macOS may ask for Eave's permissions again after an update.
+Eave tells you when a new version is out. To update, replace the app in Applications with the new version. Releases are not signed with a paid Apple developer certificate, so macOS may ask for Eave's permissions again after an update.
 
 ## Using Eave
 
-- **Move the pointer to the notch** and the island opens on **Now playing**. Move away and it closes.
-- Left of the notch is **Now playing**. Right of the notch are **Notifications**, **Calendar**, **Timer** and the **Mixer** (per-app volume).
-- While something is going on (music, a song change, a new message, a meeting soon, a running timer, the charger or a low battery) the island shows it around the notch without opening.
+- **Move the pointer to the notch** (or click it) and the island opens on **Now playing**. Move away and it closes.
+- **Swipe with two fingers** over the island. Directions are those of your fingers, whether or not natural scrolling is on.
+
+  | Island | Swipe | Does |
+  | --- | --- | --- |
+  | Closed, showing music | Left / right | Next / previous track |
+  | Closed | Down | Opens it |
+  | Open | Left / right | Next / previous tab |
+  | Open | Up | Closes it; it does not reopen on hover until the pointer has left the notch |
+
+  Over a list that scrolls, swiping up or down scrolls the list. A mouse wheel does not count as a swipe.
+- Left of the notch are **Now playing** and the **Shelf**. Right of the notch are **Notifications**, **Calendar**, **Timer** and the **Mixer** (per-app volume).
+- While something is going on (music, a song change, a new message, a meeting soon, a running timer, the volume or brightness keys, the charger or a low battery) the island shows it around the notch without opening.
 - Seek by clicking or dragging the progress bar. In the mixer, double-click a percentage to reset it to 100%.
-- **Settings** and **Quit Eave** are in the drop icon's menu in the menu bar.
+- **Shelf.** Drag a file towards the notch and the island opens on the Shelf tab, also when set to open on click. Drop it on **Keep on shelf** or **AirDrop**. From the shelf, drag a file anywhere to copy it, double-click to open it, or right-click for Show in Finder, AirDrop and Remove. **Clear** empties the shelf, and **File shelf** in Settings turns the whole feature off (your shelf is kept).
+- **Settings**, **Check for Updates…** and **Quit Eave** are in the drop icon's menu in the menu bar.
 
 ## Permissions and privacy
 
@@ -83,14 +103,21 @@ Each permission is asked for only when you first use the feature that needs it. 
 
 | Feature | Permission | Why |
 | --- | --- | --- |
-| Now playing | Automation (Music, Spotify) | Read the current track and control playback |
+| Now playing | None. Only if the fallback is needed: Automation (Music, Spotify) | Read the current track and control playback |
 | Notifications | Accessibility | Read the banners that Notification Center shows |
+| Volume and brightness keys | Accessibility | Receive the volume, mute and brightness keys before macOS does. Eave asks for media key events only, never for what you type |
 | Per-app volume | System Audio Recording | Route an app's audio to change its volume. Nothing is recorded or saved |
 | Calendar | Calendars | Show upcoming events |
 
-Eave has no account, no analytics and no server. One thing leaves your Mac: when a player doesn't provide a track's cover, Eave looks it up in Apple's public iTunes catalog by sending the artist, title and album over HTTPS.
+Eave has no account, no analytics and no server. Three things go out over the network, all over HTTPS:
 
-Eave keeps a small diagnostics log at `~/Library/Logs/Eave/eave.log` with window counts and app identifiers, never message text or track names.
+- When Apple Music or Spotify doesn't provide a track's cover, Eave looks it up in Apple's public iTunes catalog by sending the artist, title and album. Titles from any other app, such as the videos in your browser, are never sent anywhere.
+- If Eave has to fall back to asking Spotify directly, it downloads the cover from the address Spotify gives it.
+- To tell you about new versions, Eave asks GitHub's API for the latest release, at most once a day and when you choose **Check for Updates…**. The request carries no identifier, only `Eave` as the User-Agent; like any request, it shows GitHub your IP address. Turn **Check for updates automatically** off in Settings to stop the daily one.
+
+Files on the shelf stay on your Mac and leave it only when you send them yourself, for example with AirDrop. The list is in `~/Library/Application Support/Eave/Shelf`. Copies of files that did not exist on disk when you dropped them (from Photos, Mail and the like) are in its `Received` folder; removing such an item moves Eave's copy to the Trash, since you may have edited it. Eave never deletes or trashes any other file of yours.
+
+Eave keeps a small diagnostics log at `~/Library/Logs/Eave/eave.log` with window counts and app identifiers, never message text, track names or file names.
 
 ## Troubleshooting
 
@@ -102,7 +129,18 @@ tccutil reset Accessibility io.github.mutiyim.eave
 
 Use `All` instead of `Accessibility` to reset every Eave permission. If Eave is still listed in **System Settings → Privacy & Security → Accessibility**, select it and remove it with **−** first.
 
+**Now playing shows nothing, or only Music and Spotify.** Eave shows the one app macOS treats as now playing, the same one Control Center shows. If Control Center shows your media and Eave does not, a macOS update may have closed the route Eave uses. If the helper process keeps exiting, Eave falls back to Music and Spotify, and `~/Library/Logs/Eave/eave.log` contains `media adapter exited`.
+
 **Notifications don't appear.** Check that the Accessibility switch for Eave is on, then use **Save Notification Debug Dump** in the menu bar menu (see [How it works](#how-it-works)).
+
+**The volume or brightness keys still show the macOS overlay.** Check that **Show volume and brightness in the island** is on in Settings and that the Accessibility switch for Eave is on. Eave also leaves the keys to macOS on purpose:
+
+- volume, when the sound output has no volume Eave can set (HDMI, some USB devices, multi-output devices)
+- mute, when the output has no mute switch
+- brightness, when the built-in display is off, or when an external display with its own brightness control, such as a Studio Display, is connected
+- all of them, while the screen is locked or another user's session is in front
+- all of them, while the island is hidden for a full-screen app, or with Option, Command or Control held (except Shift+Option)
+- after a change failed, until the output or display changes. `~/Library/Logs/Eave/eave.log` then contains `left to macOS`
 
 ## Build from source
 
@@ -120,6 +158,19 @@ This builds a release binary with Swift Package Manager, wraps it in `build/Eave
 
 The script signs with your Apple Development certificate when you have one, otherwise ad hoc. macOS ties permissions to the signature, so with an ad-hoc signature it may ask for them again after every rebuild. To package a release, run `./scripts/package.sh`, which writes `dist/Eave-<version>.dmg`.
 
+### Adding a language
+
+The English text in the code is the key of each string.
+
+1. Copy `Resources/en.lproj` to `Resources/<code>.lproj` (for example `fr.lproj`) and translate the values, not the keys, in `Localizable.strings` and `InfoPlist.strings` (the permission prompts). Keep placeholders such as `%@` and `%lld`; `%%` is a percent sign.
+2. Add the code to `CFBundleLocalizations` in `Resources/Info.plist` and to the list in `Tests/EaveTests/LocalizationTests.swift`.
+3. If the language has more plural forms than "one" and "many", add a `Localizable.stringsdict` for `%lld files`.
+4. Run `swift test`, then render the screenshots in that language and check that nothing is cut off:
+
+```bash
+./scripts/build.sh && build/Eave.app/Contents/MacOS/Eave --snapshot shots -AppleLanguages "(fr)"
+```
+
 ### App icon
 
 The icon is drawn in code. `swift scripts/make-icon.swift` rebuilds `Resources/AppIcon.icns` and `docs/logo.png`.
@@ -136,28 +187,38 @@ renders every island state to PNG with sample data and exits. It is useful for c
 
 | Piece | File |
 | --- | --- |
-| Borderless, non-activating `NSPanel` pinned to the notch; mouse monitors for hover | `NotchWindowController.swift` |
+| Borderless, non-activating `NSPanel` pinned to the notch; mouse and scroll monitors for hover, click and swipes | `NotchWindowController.swift` |
+| When the island opens, what a trackpad swipe or a file drag is, and what a swipe does | `Gestures.swift` |
+| File shelf: the list and received copies, dropping, AirDrop, tiles and drag out | `Services/ShelfStore.swift`, `Services/ShelfDrop.swift`, `Services/AirDrop.swift`, `Views/ShelfTabView.swift` |
 | Notch geometry from `NSScreen.safeAreaInsets` and `auxiliaryTopLeftArea/RightArea` | `NotchWindowController.swift` |
 | Animatable island outline (top "ears" plus rounded bottom) | `NotchShape.swift` |
-| State and which live activity wins (battery or timer done, then notification, song change, timer, meeting, music) | `NotchViewModel.swift` |
+| State and which live activity wins (volume and brightness, then battery or timer done, then notification, song change, timer, meeting, music) | `NotchViewModel.swift` |
 | Which display the island lives on (main or the one under the pointer) | `DisplayPicker.swift` |
 | Full-screen detection from window bounds and the menu bar window | `FullScreenCheck.swift` |
 | Song-change and battery-alert rules | `TrackChangeDetector.swift`, `BatteryAlertTracker.swift` |
 | Equalizer colors from the album cover's dominant hues | `Services/ArtworkPalette.swift` |
 | Settings stored in UserDefaults, shown in a SwiftUI window | `Services/SettingsStore.swift`, `SettingsWindowController.swift` |
-| Now playing over AppleScript, refreshed on player notifications (polled only while the player is on screen) | `Services/MediaService.swift` |
+| Now playing from the bundled mediaremote-adapter: any app, pushed as it changes | `Services/MediaRemoteStream.swift` |
+| Media state, controls and covers; AppleScript fallback for Music and Spotify | `Services/MediaService.swift` |
 | Missing covers from the iTunes catalog: song search, album search, then the artist's album list | `Services/ArtworkSearch.swift` |
 | Battery through IOKit power-source notifications | `Services/BatteryService.swift` |
 | Countdown based on an end date, so it stays accurate | `Services/TimerService.swift` |
 | Notification banners read through the Accessibility API | `Services/NotificationService.swift` |
 | Calendar events through EventKit | `Services/CalendarService.swift` |
+| Daily question to GitHub about a newer release | `Services/UpdateChecker.swift` |
+| Volume, mute and brightness keys: event tap, and the rules for which presses Eave takes | `Services/Levels/LevelKeyService.swift`, `Services/Levels/LevelKeys.swift` |
+| Volume through Core Audio, built-in display brightness through DisplayServices | `Services/Levels/OutputVolume.swift`, `Services/Levels/DisplayBrightness.swift` |
 | Per-app volume: process tap + private aggregate device + real-time gain | `Services/Mixer/AppVolumeTap.swift` |
 | Launch at login through Login Items (`SMAppService`) | `Services/LaunchAtLoginService.swift` |
 
-Recent macOS versions block the private MediaRemote framework for third-party apps, so Eave asks the players directly. Scripts only run while a player is already open, so Eave never launches one by itself.
+Recent macOS versions block the private MediaRemote framework for third-party apps. Eave uses [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter): the system's `/usr/bin/perl`, which is allowed to use it, loads a small helper framework that reports what is playing. This relies on private API, so a macOS update can break it. If the adapter is missing or keeps failing, Eave asks Music and Spotify directly over AppleScript. Scripts only run while a player is already open, so Eave never launches one by itself.
+
+macOS has no public API for display brightness either. Eave looks up the private DisplayServices framework when it starts. If a macOS update removes it, the brightness keys simply go back to macOS.
 
 macOS has no public API for reading other apps' notifications. Eave watches the banners that Notification Center puts on screen and reads their text through the Accessibility API. A macOS update can change that layout. If notifications stop showing up, use **Save Notification Debug Dump** in the menu bar menu. It writes the banner tree to `~/Library/Logs/Eave/notification-tree.txt`.
 
 ## License
 
 [MIT](LICENSE)
+
+Eave includes [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) by Jonas van den Berg and contributors, under the [BSD 3-Clause License](ThirdParty/mediaremote-adapter/LICENSE).

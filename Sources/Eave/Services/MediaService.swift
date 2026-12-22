@@ -1,28 +1,39 @@
 import AppKit
 import os
 
-enum PlayerApp: String, CaseIterable {
-    case spotify = "Spotify"
-    case music = "Music"
+/// The app media comes from. Any app can be a source; only Music and Spotify
+/// can also be scripted (the AppleScript fallback) and searched for covers.
+struct PlayerApp: Hashable {
+    let bundleID: String
 
-    var bundleID: String {
-        switch self {
-        case .spotify: return "com.spotify.client"
-        case .music: return "com.apple.Music"
-        }
-    }
+    static let spotify = PlayerApp(bundleID: "com.spotify.client")
+    static let music = PlayerApp(bundleID: "com.apple.Music")
+    static let scriptable = [spotify, music]
+
+    var isScriptable: Bool { Self.scriptable.contains(self) }
+
+    /// Name in `tell application`.
+    var scriptName: String { self == .spotify ? "Spotify" : "Music" }
+
+    private static var nameCache: [String: String] = [:]
 
     var displayName: String {
-        switch self {
-        case .spotify: return "Spotify"
-        case .music: return "Apple Music"
+        if self == .spotify { return "Spotify" }
+        if self == .music { return "Apple Music" }
+        if let cached = Self.nameCache[bundleID] { return cached }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            return bundleID.isEmpty ? String(localized: "Unknown app") : bundleID
         }
+        var name = FileManager.default.displayName(atPath: url.path)
+        if name.hasSuffix(".app") { name.removeLast(4) }
+        Self.nameCache[bundleID] = name
+        return name
     }
 
     /// Internal so `--snapshot` can seed a flattened icon.
     static var iconCache: [String: NSImage] = [:]
 
-    /// The app's own icon, looked up once per player.
+    /// The app's own icon, looked up once per app.
     var icon: NSImage? {
         if let cached = Self.iconCache[bundleID] { return cached }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
@@ -47,21 +58,49 @@ struct NowPlaying: Equatable {
     /// When `position` was read, so the UI can interpolate the progress bar.
     var positionDate: Date
     var artworkURL: URL?
+    var playbackRate: Double = 1
+    var canPlayPause = true
+    var canSkipNext = true
+    var canSkipPrevious = true
 
-    var trackKey: String { "\(app.rawValue)|\(title)|\(artist)|\(album)" }
+    var trackKey: String { "\(app.bundleID)|\(title)|\(artist)|\(album)" }
+
+    /// Live streams report no duration and can't be seeked.
+    var canSeek: Bool { duration > 0 }
+
+    /// Also true when one side still lacks the artist or album, which some
+    /// players fill in a moment after the title.
+    func isSameTrack(as other: NowPlaying) -> Bool {
+        func matches(_ a: String, _ b: String) -> Bool { a == b || a.isEmpty || b.isEmpty }
+        return app == other.app && title == other.title
+            && matches(artist, other.artist) && matches(album, other.album)
+    }
 
     func currentPosition(at date: Date = Date()) -> TimeInterval {
         guard isPlaying else { return position }
-        return min(duration, position + date.timeIntervalSince(positionDate))
+        let now = max(0, position + date.timeIntervalSince(positionDate) * playbackRate)
+        return duration > 0 ? min(duration, now) : now
+    }
+
+    /// A pause can be reported before the position that goes with it. Such a
+    /// state still carries the old position, so keep what is on screen.
+    func holdingPosition(after previous: NowPlaying?, at date: Date = Date()) -> NowPlaying {
+        guard !isPlaying, let previous, previous.trackKey == trackKey,
+              positionDate <= previous.positionDate else { return self }
+        var held = self
+        held.position = previous.currentPosition(at: date)
+        held.positionDate = previous.isPlaying ? date : previous.positionDate
+        return held
     }
 }
 
-/// Reads now-playing info from Music and Spotify over AppleScript.
+/// What is playing, and the controls for it.
 ///
-/// Recent macOS versions block the private MediaRemote framework for third-party
-/// apps, so we talk to the players directly. Scripts only run while the player
-/// is already running, so Eave never launches a player by itself.
-/// The first use triggers the system "Eave wants to control …" prompt.
+/// The primary source is the bundled mediaremote-adapter (`MediaRemoteStream`),
+/// which covers every app. Only when it is missing or keeps failing are Music
+/// and Spotify asked directly over AppleScript. Scripts only run while the
+/// player is already running, so Eave never launches a player by itself; the
+/// first one triggers the system "Eave wants to control …" prompt.
 final class MediaService: NSObject, ObservableObject {
     @Published private(set) var nowPlaying: NowPlaying?
     @Published private(set) var artwork: NSImage?
@@ -82,8 +121,53 @@ final class MediaService: NSObject, ObservableObject {
     /// Id of the newest seek, read on `queue` so superseded seeks are skipped.
     private let latestSeekID = OSAllocatedUnfairLock(initialState: 0)
 
+    /// nil while the AppleScript fallback is in use (and in `--snapshot` runs).
+    private var adapter: MediaRemoteStream?
+    private var usesAppleScript = false
+    /// Cover data from the adapter for the current track.
+    private var adapterArtwork: Data?
+    private var pendingClear: DispatchWorkItem?
+
     override init() {
         super.init()
+        guard !CommandLine.arguments.contains("--snapshot") else { return }
+        guard let stream = MediaRemoteStream.bundled() else {
+            startAppleScript()
+            return
+        }
+        stream.onChange = { [weak self] state, artwork in self?.adapterChanged(state, artwork: artwork) }
+        stream.onFailure = { [weak self] in self?.adapterFailed() }
+        adapter = stream
+        stream.start()
+    }
+
+    /// Stops the adapter process; called on quit.
+    func tearDown() {
+        adapter?.stop()
+    }
+
+    /// Players and browsers can report nothing for a moment between items, so
+    /// the island waits before giving up on the current one.
+    private func adapterChanged(_ state: NowPlaying?, artwork: Data?) {
+        pendingClear?.cancel()
+        guard state == nil, nowPlaying != nil else {
+            apply(state, artworkData: artwork)
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in self?.apply(nil) }
+        pendingClear = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
+
+    private func adapterFailed() {
+        adapter = nil
+        pendingClear?.cancel()
+        apply(nil)
+        startAppleScript()
+    }
+
+    private func startAppleScript() {
+        usesAppleScript = true
         let center = DistributedNotificationCenter.default()
         center.addObserver(self, selector: #selector(playerChanged),
                            name: NSNotification.Name("com.apple.Music.playerInfo"), object: nil)
@@ -100,12 +184,15 @@ final class MediaService: NSObject, ObservableObject {
         refresh()
     }
 
-    /// True while the media player is on screen. AppleScript calls are not free,
-    /// so the player is only polled (for the position) while you can see it;
-    /// otherwise the players' own change notifications keep the state current.
+    /// Set by `setPreviewState`: the players are ignored from then on.
+    private var isPreview = false
+
+    /// True while the media player is on screen. Only matters for the AppleScript
+    /// fallback: the calls are not free, so the player is only polled (for the
+    /// position) while you can see it. The adapter pushes changes by itself.
     var isVisible = false {
         didSet {
-            guard isVisible != oldValue else { return }
+            guard isVisible != oldValue, usesAppleScript else { return }
             if isVisible { refresh() }
             schedulePolling()
         }
@@ -123,16 +210,21 @@ final class MediaService: NSObject, ObservableObject {
 
     @objc private func appLaunchedOrQuit(_ note: Notification) {
         let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-        guard let id = app?.bundleIdentifier, PlayerApp.allCases.contains(where: { $0.bundleID == id }) else { return }
+        guard let id = app?.bundleIdentifier, PlayerApp.scriptable.contains(where: { $0.bundleID == id }) else { return }
         refresh()
     }
 
     /// Injects a fixed state (used by `--snapshot` rendering) and stops polling.
     func setPreviewState(_ state: NowPlaying, artwork: NSImage?) {
+        isPreview = true
         pollTimer?.invalidate()
         DistributedNotificationCenter.default().removeObserver(self)
+        usesAppleScript = false
+        tearDown()
+        adapter = nil
         nowPlaying = state
         artworkKey = state.trackKey
+        coverKey = state.trackKey
         self.artwork = artwork
         artworkColors = artwork.map(ArtworkPalette.colors(from:)) ?? []
     }
@@ -143,14 +235,14 @@ final class MediaService: NSObject, ObservableObject {
 
     // MARK: - Controls
 
-    func playPause() { send("playpause") }
-    func nextTrack() { send("next track") }
-    func previousTrack() { send("previous track") }
+    func playPause() { send(.togglePlayPause, script: "playpause") }
+    func nextTrack() { send(.next, script: "next track") }
+    func previousTrack() { send(.previous, script: "previous track") }
 
-    /// Jumps the current track to `seconds`. Updates the UI right away, then
-    /// re-reads the player to confirm.
+    /// Jumps the current track to `seconds`. Updates the UI right away; the
+    /// player's next report confirms it.
     func seek(to seconds: TimeInterval) {
-        guard var now = nowPlaying, now.duration > 0 else { return }
+        guard var now = nowPlaying, now.canSeek else { return }
         let target = min(max(0, seconds), now.duration)
         now.position = target
         now.positionDate = Date()
@@ -162,14 +254,19 @@ final class MediaService: NSObject, ObservableObject {
         latestSeekID.withLock { $0 = id }
 
         let app = now.app
+        let adapter = adapter
         // `String(format:)` always uses "." as the decimal separator, as AppleScript expects.
-        let source = "tell application \"\(app.rawValue)\" to set player position to \(String(format: "%.2f", target))"
+        let source = "tell application \"\(app.scriptName)\" to set player position to \(String(format: "%.2f", target))"
         queue.async { [weak self] in
             guard let self else { return }
             // Rapid clicks: only the newest seek is sent, older queued ones are dropped.
             guard self.latestSeekID.withLock({ $0 }) == id else { return }
-            _ = self.run(source, cache: false)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.refresh() }
+            if let adapter {
+                adapter.seek(to: target)
+            } else if app.isScriptable {
+                _ = self.run(source, cache: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.refresh() }
+            }
         }
     }
 
@@ -179,27 +276,35 @@ final class MediaService: NSObject, ObservableObject {
         NSWorkspace.shared.openApplication(at: url, configuration: .init())
     }
 
-    private func send(_ command: String) {
+    private func send(_ command: MediaRemoteStream.Command, script: String) {
         guard let app = nowPlaying?.app else { return }
         // Optimistic UI for play/pause.
-        if command == "playpause", var now = nowPlaying {
+        if command == .togglePlayPause, var now = nowPlaying {
             now.position = now.currentPosition()
             now.positionDate = Date()
             now.isPlaying.toggle()
+            if now.playbackRate == 0 { now.playbackRate = 1 }
             nowPlaying = now
         }
+        let adapter = adapter
         queue.async { [weak self] in
-            _ = self?.run("tell application \"\(app.rawValue)\" to \(command)")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.refresh() }
+            if let adapter {
+                adapter.send(command)
+            } else if app.isScriptable {
+                _ = self?.run("tell application \"\(app.scriptName)\" to \(script)")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.refresh() }
+            }
         }
     }
 
     // MARK: - Reading state
 
     func refresh() {
-        let running = PlayerApp.allCases.filter(\.isRunning)
+        // Opening the island would otherwise replace the `--snapshot` sample track.
+        guard !isPreview, usesAppleScript else { return }
+        let running = PlayerApp.scriptable.filter(\.isRunning)
         guard !running.isEmpty else {
-            if nowPlaying != nil { nowPlaying = nil; artwork = nil; artworkColors = []; artworkKey = nil }
+            if nowPlaying != nil { nowPlaying = nil; clearArtwork() }
             return
         }
         queue.async { [weak self] in
@@ -211,19 +316,55 @@ final class MediaService: NSObject, ObservableObject {
         }
     }
 
-    private func apply(_ incoming: NowPlaying?) {
-        let state = reconcileWithPendingSeek(incoming)
+    private func apply(_ incoming: NowPlaying?, artworkData: Data? = nil) {
+        guard !isPreview else { return }
+        let state = reconcileWithPendingSeek(incoming?.holdingPosition(after: nowPlaying))
         if nowPlaying != state { nowPlaying = state }
         guard let state else {
-            artwork = nil
-            artworkColors = []
-            artworkKey = nil
+            clearArtwork()
             return
         }
-        guard state.trackKey != artworkKey else { return }
-        artworkKey = state.trackKey
-        artwork = nil
+        let isNewTrack = state.trackKey != artworkKey
+        if isNewTrack {
+            artworkKey = state.trackKey
+            adapterArtwork = nil
+        }
+        // The adapter's cover wins, and can arrive after the track did.
+        if let artworkData, artworkData != adapterArtwork, let image = NSImage(data: artworkData) {
+            adapterArtwork = artworkData
+            show(image, for: state.trackKey)
+        }
+        guard isNewTrack, adapterArtwork == nil else { return }
+        // The previous cover stays up while this one loads.
         loadArtwork(for: state)
+        dropCoverIfLate(for: state.trackKey)
+    }
+
+    private func clearArtwork() {
+        coverFallback?.cancel()
+        artworkKey = nil
+        adapterArtwork = nil
+        coverKey = nil
+        artwork = nil
+        artworkColors = []
+    }
+
+    /// Falls back to the placeholder if the new track's cover takes too long.
+    /// A cover that arrives later still shows.
+    private func dropCoverIfLate(for key: String) {
+        coverFallback?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, Self.shouldDropCover(requested: key, current: self.artworkKey, shown: self.coverKey) else { return }
+            self.artwork = nil
+            self.publishColors([])
+        }
+        coverFallback = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+    }
+
+    /// True if `requested` is still the current track and `shown` is another track's cover.
+    static func shouldDropCover(requested: String, current: String?, shown: String?) -> Bool {
+        current == requested && shown != requested
     }
 
     /// While a seek is in flight, keeps the position the user picked unless the
@@ -236,7 +377,7 @@ final class MediaService: NSObject, ObservableObject {
         }
         let elapsed = Date().timeIntervalSince(pending.date)
         let expected = min(state.duration, pending.target + (state.isPlaying ? elapsed : 0))
-        if abs(state.position - expected) <= 1.5 || elapsed > 3 {
+        if abs(state.currentPosition() - expected) <= 1.5 || elapsed > 3 {
             pendingSeek = nil
             return state
         }
@@ -249,7 +390,7 @@ final class MediaService: NSObject, ObservableObject {
         let durationExpr = app == .spotify ? "(duration of t) / 1000" : "duration of t"
         let artworkExpr = app == .spotify ? "artwork url of t" : "\"\""
         let source = """
-        tell application "\(app.rawValue)"
+        tell application "\(app.scriptName)"
             if player state is stopped then return {"stopped"}
             set t to current track
             return {(player state as string), name of t, artist of t, album of t, \(durationExpr), player position, \(artworkExpr)}
@@ -274,11 +415,24 @@ final class MediaService: NSObject, ObservableObject {
 
     // MARK: - Artwork
 
+    /// The track `artwork` belongs to; differs from `artworkKey` while a cover loads.
+    private var coverKey: String?
+    private var coverFallback: DispatchWorkItem?
+
     /// Recently shown covers, so going back to a track doesn't fetch again.
     private var artworkCache: [String: NSImage] = [:]
     private var artworkCacheOrder: [String] = []
 
-    /// Finds the cover for a track, trying each source in turn:
+    private func show(_ image: NSImage, for key: String) {
+        artwork = image
+        coverKey = key
+        remember(image, for: key)
+        updateColors(for: image, key: key)
+    }
+
+    /// For a track without a cover from the adapter. With the adapter, only the
+    /// cache and (for Music and Spotify) the iTunes search remain, so that no
+    /// AppleScript runs. In the fallback, each source in turn:
     /// 1. the URL Spotify gives us,
     /// 2. Music's own artwork (`raw data`, then `data`), retried a few times
     ///    because streamed tracks often get their cover a moment after they start,
@@ -287,6 +441,7 @@ final class MediaService: NSObject, ObservableObject {
         let key = state.trackKey
         if let cached = artworkCache[key] {
             artwork = cached
+            coverKey = key
             if let colors = colorCache[key] {
                 publishColors(colors)
             } else {
@@ -296,19 +451,25 @@ final class MediaService: NSObject, ObservableObject {
         }
         let finish: (NSImage?, String) -> Void = { [weak self] image, source in
             DispatchQueue.main.async {
-                guard let self, self.artworkKey == key else { return }
-                DiagnosticsLog.write("artwork \(state.app.rawValue): \(image == nil ? "none (\(source))" : "from \(source)")")
+                guard let self, self.artworkKey == key, self.adapterArtwork == nil else { return }
+                DiagnosticsLog.write("artwork \(state.app.bundleID): \(image == nil ? "none (\(source))" : "from \(source)")")
                 guard let image else {
+                    self.artwork = nil
                     self.publishColors([])
                     return
                 }
-                self.artwork = image
-                self.remember(image, for: key)
-                self.updateColors(for: image, key: key)
+                self.show(image, for: key)
             }
         }
 
-        if let url = state.artworkURL {
+        if adapter != nil {
+            guard ArtworkSearch.mayLookUp(state.app) else { return }
+            // Give the adapter's own cover a moment to arrive first.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, self.artworkKey == key, self.adapterArtwork == nil else { return }
+                self.searchArtwork(for: state, finish: finish)
+            }
+        } else if let url = state.artworkURL {
             Self.fetchImage(url) { [weak self] image in
                 if let image { finish(image, "spotify url") } else { self?.searchArtwork(for: state, finish: finish) }
             }

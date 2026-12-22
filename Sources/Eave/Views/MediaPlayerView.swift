@@ -11,11 +11,11 @@ struct MediaPlayerView: View {
                         .shadow(color: .black.opacity(0.4), radius: 6, y: 3)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Open \(now.app.rawValue)")
+                .accessibilityLabel("Open \(now.app.displayName)")
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(now.title.isEmpty ? "Unknown" : now.title)
+                        Text(now.title.isEmpty ? String(localized: "Unknown") : now.title)
                             .font(.system(size: 14, weight: .semibold))
                             .lineLimit(1)
                         Spacer(minLength: 0)
@@ -27,7 +27,7 @@ struct MediaPlayerView: View {
                         .lineLimit(1)
                     Spacer(minLength: 2)
                     ProgressRow(now: now, onSeek: media.seek(to:))
-                    controls(isPlaying: now.isPlaying)
+                    controls(now)
                 }
             }
         } else {
@@ -38,7 +38,7 @@ struct MediaPlayerView: View {
                 Text("Nothing playing")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.55))
-                Text("Start Music or Spotify to control it here.")
+                Text("Play something in any app to control it here.")
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.35))
             }
@@ -59,11 +59,14 @@ struct MediaPlayerView: View {
         .fixedSize()
     }
 
-    private func controls(isPlaying: Bool) -> some View {
+    private func controls(_ now: NowPlaying) -> some View {
         HStack(spacing: 22) {
             ControlButton(symbol: "backward.fill", size: 14, action: media.previousTrack)
-            ControlButton(symbol: isPlaying ? "pause.fill" : "play.fill", size: 20, action: media.playPause)
+                .dimmed(!now.canSkipPrevious)
+            ControlButton(symbol: now.isPlaying ? "pause.fill" : "play.fill", size: 20, action: media.playPause)
+                .dimmed(!now.canPlayPause)
             ControlButton(symbol: "forward.fill", size: 14, action: media.nextTrack)
+                .dimmed(!now.canSkipNext)
         }
         .frame(maxWidth: .infinity)
     }
@@ -78,7 +81,7 @@ private struct ProgressRow: View {
     @State private var scrubFraction: Double?
     @State private var isHovered = false
 
-    private var canSeek: Bool { now.duration > 0 }
+    private var canSeek: Bool { now.canSeek }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { context in
@@ -103,7 +106,7 @@ private struct ProgressRow: View {
                 .frame(height: 14)
                 .onHover { isHovered = $0 }
                 .animation(.easeOut(duration: 0.15), value: isActive)
-                Text(now.duration.clockString).frame(width: 34, alignment: .leading)
+                Text(canSeek ? now.duration.clockString : "--:--").frame(width: 34, alignment: .leading)
             }
             .font(.system(size: 10, weight: .medium).monospacedDigit())
             .foregroundStyle(.white.opacity(isActive ? 0.8 : 0.5))
@@ -126,6 +129,13 @@ private struct ProgressRow: View {
     private func clamp(_ value: Double) -> Double { min(max(value, 0), 1) }
 }
 
+private extension View {
+    /// A control the current source doesn't support.
+    func dimmed(_ isDimmed: Bool) -> some View {
+        disabled(isDimmed).opacity(isDimmed ? 0.3 : 1)
+    }
+}
+
 struct ControlButton: View {
     let symbol: String
     let size: CGFloat
@@ -135,12 +145,13 @@ struct ControlButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
+                .symbolSwap(symbol)
                 .font(.system(size: size, weight: .semibold))
                 .frame(width: size + 16, height: size + 12)
                 .background(Circle().fill(Color.white.opacity(isHovered ? 0.12 : 0)))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressButtonStyle(scale: 0.9))
         .onHover { isHovered = $0 }
     }
 }

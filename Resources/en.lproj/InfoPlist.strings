@@ -1,0 +1,4 @@
+"NSAppleEventsUsageDescription" = "Eave reads the current track from Music and Spotify and controls playback from the notch.";
+"NSAudioCaptureUsageDescription" = "Eave changes the volume of individual apps. It needs to route their audio, which macOS counts as system audio recording. Nothing is recorded or saved.";
+"NSCalendarsFullAccessUsageDescription" = "Eave shows your upcoming events in the notch and reminds you shortly before they start.";
+"NSCalendarsUsageDescription" = "Eave shows your upcoming events in the notch and reminds you shortly before they start.";

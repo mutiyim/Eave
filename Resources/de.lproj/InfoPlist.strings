@@ -1,0 +1,4 @@
+"NSAppleEventsUsageDescription" = "Eave liest den aktuellen Titel aus Musik und Spotify und steuert die Wiedergabe über den Notch.";
+"NSAudioCaptureUsageDescription" = "Eave ändert die Lautstärke einzelner Apps. Dafür muss ihr Ton umgeleitet werden, was macOS als Systemaudioaufnahme wertet. Es wird nichts aufgenommen oder gesichert.";
+"NSCalendarsFullAccessUsageDescription" = "Eave zeigt anstehende Termine im Notch und erinnert kurz vor Beginn daran.";
+"NSCalendarsUsageDescription" = "Eave zeigt anstehende Termine im Notch und erinnert kurz vor Beginn daran.";

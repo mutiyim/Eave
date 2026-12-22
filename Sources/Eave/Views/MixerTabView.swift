@@ -10,9 +10,9 @@ struct MixerTabView: View {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
                     Text("Allow System Audio Recording to change app volumes.")
                         .foregroundStyle(.white.opacity(0.7))
-                        .lineLimit(1)
+                        .lineLimit(2)
                     Spacer(minLength: 4)
-                    PillButton(title: "Settings", symbol: nil, tint: .yellow, action: mixer.openPermissionSettings)
+                    PillButton(title: String(localized: "Settings"), symbol: nil, tint: .yellow, action: mixer.openPermissionSettings)
                 }
                 .font(.system(size: 11, weight: .medium))
             } else if let error = mixer.lastError {
@@ -63,6 +63,7 @@ private struct MixerRow: View {
 
             Button { mixer.toggleMute(app.bundleID) } label: {
                 Image(systemName: app.isMuted ? "speaker.slash.fill" : speakerSymbol)
+                    .symbolSwap(app.isMuted ? "speaker.slash.fill" : speakerSymbol)
                     .font(.system(size: 11, weight: .semibold))
                     .frame(width: 20, height: 20)
                     .foregroundStyle(app.isMuted ? .red : .white.opacity(0.8))
@@ -71,12 +72,12 @@ private struct MixerRow: View {
 
             VolumeSlider(value: app.volume, isMuted: app.isMuted) { mixer.setVolume($0, for: app.bundleID) }
 
-            Text(app.isMuted ? "Muted" : "\(Int((app.volume * 100).rounded()))%")
+            Text(app.isMuted ? String(localized: "Muted") : String(localized: "\(Int((app.volume * 100).rounded()))%"))
                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
                 .foregroundStyle(app.volume > 1 && !app.isMuted ? .orange : .white.opacity(0.6))
                 .frame(width: 40, alignment: .trailing)
                 .onTapGesture(count: 2) { mixer.reset(app.bundleID) }
-                .accessibilityHint("Double-click to reset to 100%")
+                .accessibilityHint(String(localized: "Double-click to reset to \(100)%"))
         }
         .frame(height: 26)
     }

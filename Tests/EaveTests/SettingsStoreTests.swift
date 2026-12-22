@@ -11,6 +11,44 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.compactSideWidth, 64)
         XCTAssertEqual(store.displayMode, .main)
         XCTAssertTrue(store.hideInFullScreen)
+        XCTAssertTrue(store.showLevels)
+        XCTAssertEqual(store.openMode, .hover)
+        XCTAssertEqual(store.openingDelay, 0.3)
+        XCTAssertTrue(store.swipeGestures)
+        XCTAssertTrue(store.fileShelf)
+        XCTAssertTrue(store.checkForUpdates)
+    }
+
+    func testTheUpdateSwitchPersists() {
+        let defaults = makeDefaults()
+        SettingsStore(defaults: defaults).checkForUpdates = false
+        XCTAssertFalse(SettingsStore(defaults: defaults).checkForUpdates)
+    }
+
+    func testOpeningAndSwipeSettingsPersist() {
+        let defaults = makeDefaults()
+        let store = SettingsStore(defaults: defaults)
+        store.openMode = .click
+        store.openingDelay = 0.6
+        store.swipeGestures = false
+        store.fileShelf = false
+        let reloaded = SettingsStore(defaults: defaults)
+        XCTAssertEqual(reloaded.openMode, .click)
+        XCTAssertEqual(reloaded.openingDelay, 0.6)
+        XCTAssertFalse(reloaded.swipeGestures)
+        XCTAssertFalse(reloaded.fileShelf)
+    }
+
+    func testClampsOpeningDelay() {
+        let defaults = makeDefaults()
+        let store = SettingsStore(defaults: defaults)
+        store.openingDelay = 5
+        XCTAssertEqual(store.openingDelay, 1)
+        XCTAssertEqual(SettingsStore(defaults: defaults).openingDelay, 1)
+        store.openingDelay = -1
+        XCTAssertEqual(store.openingDelay, 0)
+        defaults.set(9.0, forKey: "settings.openingDelay")
+        XCTAssertEqual(SettingsStore(defaults: defaults).openingDelay, 1)
     }
 
     func testDisplayModeAndFullScreenPersist() {
@@ -21,6 +59,12 @@ final class SettingsStoreTests: XCTestCase {
         let reloaded = SettingsStore(defaults: defaults)
         XCTAssertEqual(reloaded.displayMode, .active)
         XCTAssertFalse(reloaded.hideInFullScreen)
+    }
+
+    func testShowLevelsPersists() {
+        let defaults = makeDefaults()
+        SettingsStore(defaults: defaults).showLevels = false
+        XCTAssertFalse(SettingsStore(defaults: defaults).showLevels)
     }
 
     func testUnknownDisplayModeFallsBackToMain() {

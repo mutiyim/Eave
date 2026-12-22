@@ -86,6 +86,19 @@ enum Snapshot {
         model.tab = .timer
         render(model, to: dir, name: "expanded-timer-idle")
 
+        model.tab = .shelf
+        render(model, to: dir, name: "expanded-shelf-empty")
+        model.shelf.setPreview(["/Preview/Quarterly report.pdf", "/Preview/Holiday in Kas.jpg",
+                                "/Preview/Meeting notes from the design review.txt", "/Preview/Archive.zip"])
+        render(model, to: dir, name: "expanded-shelf")
+        // A drag with nothing on it, from a private pasteboard: both drop targets.
+        let drag = NSPasteboard.withUniqueName()
+        model.beginFileDrag(drag)
+        drag.releaseGlobally()
+        model.dropTarget = .shelf
+        render(model, to: dir, name: "expanded-shelf-drop")
+        model.endFileDrag()
+
         // Battery alerts last: a transient outranks everything, so it stays out of the shots above.
         withTransaction(Transaction(animation: nil)) { model.isExpanded = false }
         model.show(.charging(level: 82), for: 60)
@@ -94,6 +107,17 @@ enum Snapshot {
         render(model, to: dir, name: "compact-unplugged", compact: true)
         model.show(.lowBattery(level: 15), for: 60)
         render(model, to: dir, name: "compact-low-battery", compact: true)
+
+        // A level outranks even those.
+        model.showLevel(LevelReading(kind: .volume, value: 0.5), for: 60)
+        render(model, to: dir, name: "compact-volume", compact: true)
+        model.showLevel(LevelReading(kind: .volume, value: 0.5, isMuted: true), for: 60)
+        render(model, to: dir, name: "compact-volume-muted", compact: true)
+        model.showLevel(LevelReading(kind: .brightness, value: 1), for: 60)
+        render(model, to: dir, name: "compact-brightness", compact: true)
+        model.tab = .home
+        withTransaction(Transaction(animation: nil)) { model.isExpanded = true }
+        render(model, to: dir, name: "expanded-brightness")
 
         renderSettings(model, to: dir)
 
@@ -119,7 +143,8 @@ enum Snapshot {
 
     /// A grouped `Form` is AppKit-backed and renders blank through `ImageRenderer`, so draw it offscreen.
     private static func renderSettings(_ model: NotchViewModel, to dir: URL) {
-        let host = NSHostingView(rootView: SettingsView(settings: model.settings, launchAtLogin: model.launchAtLogin))
+        let host = NSHostingView(rootView: SettingsView(settings: model.settings, launchAtLogin: model.launchAtLogin,
+                                                         notifications: model.notifications, updates: model.updates))
         host.frame = CGRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .aqua)
@@ -134,7 +159,7 @@ enum Snapshot {
     }
 
     /// Redraws an app icon as a plain bitmap; the raw workspace icons dim the whole render.
-    private static func flattened(_ image: NSImage) -> NSImage {
+    static func flattened(_ image: NSImage) -> NSImage {
         let size = NSSize(width: 128, height: 128)
         return NSImage(size: size, flipped: false) { rect in
             image.draw(in: rect)

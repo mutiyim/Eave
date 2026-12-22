@@ -8,12 +8,27 @@ enum AudioHAL {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
-    static func value<T: BitwiseCopyable>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, default fallback: T) -> T {
-        var addr = address(selector)
+    static func value<T: BitwiseCopyable>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+                                         scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal, default fallback: T) -> T {
+        var addr = address(selector, scope: scope)
         var size = UInt32(MemoryLayout<T>.size)
         var value = fallback
         let status = AudioObjectGetPropertyData(object, &addr, 0, nil, &size, &value)
         return status == noErr ? value : fallback
+    }
+
+    static func isSettable(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope) -> Bool {
+        var addr = address(selector, scope: scope)
+        var settable: DarwinBoolean = false
+        return AudioObjectHasProperty(object, &addr)
+            && AudioObjectIsPropertySettable(object, &addr, &settable) == noErr && settable.boolValue
+    }
+
+    static func set<T: BitwiseCopyable>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+                                        scope: AudioObjectPropertyScope, to newValue: T) -> Bool {
+        var addr = address(selector, scope: scope)
+        var value = newValue
+        return AudioObjectSetPropertyData(object, &addr, 0, nil, UInt32(MemoryLayout<T>.size), &value) == noErr
     }
 
     static func array<T: BitwiseCopyable>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, of _: T.Type) -> [T] {

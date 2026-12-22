@@ -237,7 +237,7 @@ final class MixerService: ObservableObject {
             lastError = nil
             DiagnosticsLog.write("mixer tap on: \(bundleID) processes=\(ids.count) gain=\(gain)")
         } catch {
-            lastError = "Couldn't change the volume (\(error))"
+            lastError = String(localized: "Couldn't change the volume (\(String(describing: error)))")
             DiagnosticsLog.write("mixer tap failed for \(bundleID): \(error)")
         }
     }

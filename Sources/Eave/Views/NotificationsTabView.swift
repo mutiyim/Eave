@@ -14,10 +14,11 @@ struct NotificationsTabView: View {
                 .font(.system(size: 13, weight: .medium))
                 Text("Eave reads banners on screen. It needs the Accessibility permission.")
                     .font(.system(size: 11))
+                    .multilineTextAlignment(.center)
                     .foregroundStyle(.white.opacity(0.4))
                 HStack(spacing: 8) {
-                    PillButton(title: "Allow Accessibility", symbol: nil, tint: .blue, action: service.requestAccess)
-                    PillButton(title: "Open Settings", symbol: nil, tint: .white, action: service.openPrivacySettings)
+                    PillButton(title: String(localized: "Allow Accessibility"), symbol: nil, tint: .blue, action: service.requestAccess)
+                    PillButton(title: String(localized: "Open Settings"), symbol: nil, tint: .white, action: service.openPrivacySettings)
                 }
             }
         } else if service.history.isEmpty {
@@ -102,9 +103,9 @@ private struct NotificationRow: View {
     /// "now", "4m", "2h", or a time for older ones.
     static func shortAge(of date: Date, now: Date = Date()) -> String {
         let seconds = now.timeIntervalSince(date)
-        if seconds < 60 { return "now" }
-        if seconds < 3600 { return "\(Int(seconds / 60))m" }
-        if seconds < 6 * 3600 { return "\(Int(seconds / 3600))h" }
+        if seconds < 60 { return String(localized: "now") }
+        if seconds < 3600 { return String(localized: "\(Int(seconds / 60))m") }
+        if seconds < 6 * 3600 { return String(localized: "\(Int(seconds / 3600))h") }
         return date.formatted(date: .omitted, time: .shortened)
     }
 }

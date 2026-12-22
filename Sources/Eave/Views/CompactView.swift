@@ -24,7 +24,7 @@ struct CompactView: View {
     /// Title and artist below the strip, centered on the island. Reads the live
     /// track when it still matches, so late metadata shows up in place.
     private func bannerRow(_ banner: NowPlaying) -> some View {
-        let live = model.media.nowPlaying.flatMap { $0.trackKey == banner.trackKey ? $0 : nil } ?? banner
+        let live = model.media.nowPlaying.flatMap { $0.isSameTrack(as: banner) ? $0 : nil } ?? banner
         return VStack(alignment: .center, spacing: 1) {
             Text(live.title)
                 .font(.system(size: 13, weight: .semibold))
@@ -58,6 +58,9 @@ struct CompactView: View {
     @ViewBuilder
     private var leading: some View {
         switch activity {
+        case .level(let level):
+            Image(systemName: level.symbol).symbolSwap(level.symbol)
+                .accessibilityHidden(true)
         case .transient(.charging):
             Image(systemName: "bolt.fill").foregroundStyle(.green)
         case .transient(.unplugged):
@@ -88,6 +91,8 @@ struct CompactView: View {
     @ViewBuilder
     private var trailing: some View {
         switch activity {
+        case .level(let level):
+            LevelBar(level: level)
         case .transient(.charging(let level)):
             Text("\(level)%").foregroundStyle(.green)
         case .transient(.unplugged(let level)):
@@ -95,7 +100,7 @@ struct CompactView: View {
         case .transient(.lowBattery(let level)):
             Text("\(level)%").foregroundStyle(.red)
         case .transient(.timerFinished):
-            Text("Done").foregroundStyle(.orange)
+            Text("Done").lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.orange)
         case .notification(let item):
             Text(item.body.isEmpty ? (item.appName ?? "") : item.body)
                 .font(.system(size: 12, weight: .medium))
@@ -104,6 +109,7 @@ struct CompactView: View {
         case .timer:
             Text(model.timer.remaining.clockString)
                 .monospacedDigit()
+                .countdownDigits(model.timer.remaining.clockString)
                 .foregroundStyle(.orange)
         case .event(let event):
             Text(event.relativeLabel())
@@ -119,10 +125,41 @@ struct CompactView: View {
     }
 }
 
+/// A thin bar and the percentage of the volume or brightness.
+struct LevelBar: View {
+    let level: LevelReading
+    var showsPercent = true
+
+    var body: some View {
+        HStack(spacing: 6) {
+            GeometryReader { geo in
+                Capsule().fill(.white.opacity(0.2))
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(.white).frame(width: geo.size.width * level.value)
+                    }
+                    .levelGlide(level.value)
+            }
+            .frame(height: 4)
+            if showsPercent {
+                Text("\(level.percent)%")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .fixedSize()
+                    .frame(width: 35, alignment: .trailing)
+            }
+        }
+        .opacity(level.isMuted ? 0.45 : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(level.kind == .volume ? String(localized: "Volume") : String(localized: "Brightness"))
+        .accessibilityValue(level.isMuted ? String(localized: "Muted") : String(localized: "\(level.percent)%"))
+    }
+}
+
 /// Small animated equalizer shown while music plays.
 struct AudioBars: View {
     let isPlaying: Bool
     let colors: [NSColor]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if Snapshot.isRendering {
@@ -134,7 +171,7 @@ struct AudioBars: View {
                 }
             }
         } else {
-            EqualizerBars(isPlaying: isPlaying, colors: colors)
+            EqualizerBars(isPlaying: isPlaying && !reduceMotion, colors: colors)
         }
     }
 }
@@ -238,9 +275,11 @@ struct ArtworkView: View {
     let cornerRadius: CGFloat
 
     var body: some View {
-        Group {
+        ZStack {
             if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                    .id(ObjectIdentifier(image)) // a new cover crossfades
+                    .transition(.opacity)
             } else {
                 ZStack {
                     LinearGradient(colors: [.gray.opacity(0.5), .gray.opacity(0.25)],
@@ -253,6 +292,7 @@ struct ArtworkView: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .animation(.easeInOut(duration: 0.35), value: image.map(ObjectIdentifier.init))
     }
 }
 

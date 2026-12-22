@@ -64,7 +64,7 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 ## Requirements
 
 - macOS 14.2 Sonoma or later
-- Any Mac. On a MacBook with a notch the island sits on the notch; on other displays it draws a notch-sized pill at the top center.
+- A Mac with Apple silicon (M1 or later). On a MacBook with a notch the island sits on the notch; on other displays it draws a notch-sized pill at the top center.
 
 ## Install
 

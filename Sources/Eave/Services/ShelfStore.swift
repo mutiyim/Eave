@@ -9,6 +9,8 @@ struct ShelfItem: Codable, Identifiable, Equatable {
     var path: String
     /// A copy Eave received from a file promise. Only these are ever moved to the Trash.
     let isReceived: Bool
+    /// Put here by Eave as a new screenshot. Missing in lists from before 0.5.0.
+    var isScreenshot: Bool?
 
     var url: URL { URL(fileURLWithPath: path) }
     var name: String { url.lastPathComponent }
@@ -20,6 +22,8 @@ struct ShelfItem: Codable, Identifiable, Equatable {
 @MainActor
 final class ShelfStore: ObservableObject {
     static let capacity = 50
+    /// Older screenshots leave the shelf by themselves; the files stay where they are.
+    static let screenshotLimit = 10
     static var defaultDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Eave/Shelf", isDirectory: true)
@@ -54,7 +58,7 @@ final class ShelfStore: ObservableObject {
 
     /// Parks files, skipping ones already there. Returns those that did not fit.
     @discardableResult
-    func add(_ urls: [URL], isReceived: Bool = false) -> [URL] {
+    func add(_ urls: [URL], isReceived: Bool = false, isScreenshot: Bool = false) -> [URL] {
         refresh()
         var rejected: [URL] = []
         for url in urls where url.isFileURL {
@@ -66,10 +70,19 @@ final class ShelfStore: ObservableObject {
             }
             guard let bookmark = try? url.bookmarkData() else { continue }
             items.append(ShelfItem(id: UUID(), bookmark: bookmark, path: url.path,
-                                   isReceived: isReceived && isInReceivedFolder(url)))
+                                   isReceived: isReceived && isInReceivedFolder(url),
+                                   isScreenshot: isScreenshot ? true : nil))
         }
         save()
         return rejected
+    }
+
+    /// Adds screenshots, dropping the oldest ones first. Returns those that did not fit.
+    func addScreenshots(_ urls: [URL]) -> [URL] {
+        let urls = Array(urls.suffix(Self.screenshotLimit))
+        let old = items.filter { $0.isScreenshot == true }
+        remove(Set(old.prefix(max(0, old.count + urls.count - Self.screenshotLimit)).map(\.id)))
+        return add(urls, isScreenshot: true)
     }
 
     func remove(_ id: UUID) {

@@ -28,6 +28,8 @@ struct SettingsView: View {
     @ObservedObject var launchAtLogin: LaunchAtLoginService
     @ObservedObject var notifications: NotificationService
     @ObservedObject var updates: UpdateChecker
+    @ObservedObject var fileAlerts: FileAlerts
+    @ObservedObject var reminders: ReminderService
 
     @State private var multipleDisplays = NSScreen.screens.count > 1
 
@@ -38,6 +40,8 @@ struct SettingsView: View {
         launchAtLogin = model.launchAtLogin
         notifications = model.notifications
         updates = model.updates
+        fileAlerts = model.fileAlerts
+        reminders = model.reminders
     }
 
     private var version: String {
@@ -64,6 +68,7 @@ struct SettingsView: View {
             // Only react to our own window, not other Eave panels.
             if (note.object as? NSWindow)?.identifier == SettingsWindowController.identifier {
                 launchAtLogin.refresh()
+                reminders.reload()
             }
         }
     }
@@ -176,12 +181,47 @@ struct SettingsView: View {
                 Text("File shelf")
                 Text("Drag files to the notch to keep them at hand or AirDrop them.")
             }
+            if settings.fileShelf {
+                Toggle(isOn: $settings.screenshotsToShelf) {
+                    Text("Add new screenshots to the shelf")
+                    Text("Keeps the last \(ShelfStore.screenshotLimit). The files stay where they are.")
+                }
+                if fileAlerts.screenshotsBlocked { folderWarning }
+            }
+            Toggle(isOn: $settings.showDownloads) {
+                Text("Show finished downloads")
+                if settings.fileShelf { Text("Open the island while the name is showing to put the file on the shelf.") }
+            }
+            if fileAlerts.downloadsBlocked { folderWarning }
+        }
+
+        Section {
             Toggle(isOn: $settings.showLevels) {
                 Text("Show volume and brightness in the island")
                 Text("Replaces the macOS overlay.")
             }
-            if settings.showLevels, !notifications.isTrusted {
+            Toggle("Show Caps Lock in the island", isOn: $settings.showCapsLock)
+            if settings.showLevels || settings.showCapsLock, !notifications.isTrusted {
                 warning("Needs the Accessibility permission", button: "Allow", action: notifications.requestAccess)
+            }
+            Toggle(isOn: $settings.showHeadphones) {
+                Text("Show headphones when they connect")
+                Text("Also when their battery gets low, if they report it.")
+            }
+            Toggle(isOn: $settings.microphoneShortcut) {
+                Text("Microphone shortcut ⌃⌥⌘M")
+                Text("Turns the microphone off and on for all apps. A red icon stays in the island while it is off.")
+            }
+        }
+
+        Section {
+            Toggle(isOn: $settings.showReminders) {
+                Text("Show reminders in the Calendar tab")
+                Text("Those due today and overdue. Click the circle to complete one.")
+            }
+            .onChange(of: settings.showReminders) { if settings.showReminders { reminders.requestAccess() } }
+            if settings.showReminders, reminders.access == .denied {
+                warning("Reminders access is turned off", button: "Open Settings", action: reminders.openPrivacySettings)
             }
         }
 
@@ -217,6 +257,14 @@ struct SettingsView: View {
                 .frame(width: 52, alignment: .trailing)
         }
         .frame(width: 210)
+    }
+
+    private var folderWarning: some View {
+        warning("macOS doesn't let Eave see the folder", button: "Open Settings") {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_FilesAndFolders") {
+                NSWorkspace.shared.open(url)
+            }
+        }
     }
 
     private func warning(_ text: LocalizedStringKey, button: LocalizedStringKey, action: @escaping () -> Void) -> some View {

@@ -45,6 +45,9 @@ final class AppVolumeTap {
     let gain: GainControl
 
     private var tapID = AudioObjectID(kAudioObjectUnknown)
+    /// Marks Eave's own devices, which are not for choosing.
+    static let uidPrefix = "eave-"
+
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID?
 
@@ -78,7 +81,7 @@ final class AppVolumeTap {
 
         let aggregate: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Eave volume",
-            kAudioAggregateDeviceUIDKey: "eave-\(UUID().uuidString)",
+            kAudioAggregateDeviceUIDKey: Self.uidPrefix + UUID().uuidString,
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,

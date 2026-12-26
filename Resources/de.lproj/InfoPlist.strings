@@ -2,3 +2,8 @@
 "NSAudioCaptureUsageDescription" = "Eave ändert die Lautstärke einzelner Apps. Dafür muss ihr Ton umgeleitet werden, was macOS als Systemaudioaufnahme wertet. Es wird nichts aufgenommen oder gesichert.";
 "NSCalendarsFullAccessUsageDescription" = "Eave zeigt anstehende Termine im Notch und erinnert kurz vor Beginn daran.";
 "NSCalendarsUsageDescription" = "Eave zeigt anstehende Termine im Notch und erinnert kurz vor Beginn daran.";
+"NSDesktopFolderUsageDescription" = "Eave legt neue Bildschirmfotos in seine Ablage. Es sucht in diesem Ordner nur nach neuen Bildschirmfotos.";
+"NSDocumentsFolderUsageDescription" = "Eave legt neue Bildschirmfotos in seine Ablage. Es sucht in diesem Ordner nur nach neuen Bildschirmfotos.";
+"NSDownloadsFolderUsageDescription" = "Eave meldet, wenn ein Download fertig ist. Es sucht in diesem Ordner nur nach neuen Dateien.";
+"NSRemindersFullAccessUsageDescription" = "Eave zeigt die heutigen Erinnerungen in der Notch und schließt die abgehakten ab.";
+"NSRemindersUsageDescription" = "Eave zeigt die heutigen Erinnerungen in der Notch und schließt die abgehakten ab.";

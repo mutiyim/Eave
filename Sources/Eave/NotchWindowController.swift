@@ -76,6 +76,9 @@ final class NotchWindowController {
         model.settings.$keyboardShortcut
             .sink { [weak self] in self?.hotKeys.setEnabled($0, [.toggle]) }
             .store(in: &cancellables)
+        model.settings.$microphoneShortcut
+            .sink { [weak self] in self?.hotKeys.setEnabled($0, [.microphone]) }
+            .store(in: &cancellables)
 
         model.settings.$displayMode
             .dropFirst()
@@ -407,6 +410,8 @@ final class NotchWindowController {
             withAnimation(.notchTab) { model.tab = model.tabs[next] }
         case .action:
             model.performTabAction()
+        case .microphone:
+            model.toggleMicrophone()
         }
     }
 

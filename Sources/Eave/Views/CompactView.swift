@@ -13,49 +13,55 @@ struct CompactView: View {
         VStack(spacing: 0) {
             strip
                 .frame(height: model.notchSize.height)
-            switch activity {
-            case .trackChange(let banner): trackRow(banner)
-            case .eventBanner(let event): bannerRow(title: event.title, subtitle: event.timeRangeText)
-            default: EmptyView()
-            }
+            if let banner = model.banner(for: activity) { bannerRow(title: banner.title, subtitle: banner.subtitle) }
         }
         .font(.system(size: 13, weight: .semibold, design: .rounded))
         .foregroundStyle(.white)
     }
 
-    /// Reads the live track when it still matches, so late metadata shows up in place.
-    private func trackRow(_ banner: NowPlaying) -> some View {
-        let live = model.media.nowPlaying.flatMap { $0.isSameTrack(as: banner) ? $0 : nil } ?? banner
-        return bannerRow(title: live.title, subtitle: live.artist)
-    }
-
-    /// Two lines below the strip, centered on the island.
+    /// Title and text below the strip, centered on the island.
     private func bannerRow(title: String, subtitle: String) -> some View {
         VStack(alignment: .center, spacing: 1) {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
-                .lineLimit(1).truncationMode(.tail)
+                .lineLimit(1).truncationMode(isFile ? .middle : .tail) // keeps the extension
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
             Text(subtitle)
                 .font(.system(size: 11))
                 .foregroundStyle(.white.opacity(0.6))
-                .lineLimit(1).truncationMode(.tail)
+                .lineLimit(model.bannerLines(for: activity)).truncationMode(.tail)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, NotchViewModel.collapsedTopRadius + 10)
+        .padding(.horizontal, IslandLayout.bannerPadding)
         .frame(maxHeight: .infinity)
     }
 
+    private var isFile: Bool {
+        switch activity {
+        case .transient(.screenshots), .transient(.downloads): return true
+        default: return false
+        }
+    }
+
     private var strip: some View {
-        HStack(spacing: 0) {
-            leading
-                .frame(width: model.compactSideWidth, alignment: .leading)
+        let side = model.compactSideWidth - IslandLayout.sideInset
+        return HStack(spacing: 0) {
+            HStack(spacing: 5) {
+                leading
+                if model.showsMicrophoneBadge(for: activity) {
+                    Image(systemName: "mic.slash.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.red)
+                        .accessibilityLabel(Text("Microphone off"))
+                }
+            }
+                .frame(width: side, alignment: .leading)
                 .padding(.leading, 10)
-            Spacer(minLength: model.notchSize.width - 20)
+            Spacer(minLength: model.notchSize.width + 2 * IslandLayout.sideInset - 20)
             trailing
-                .frame(width: model.compactSideWidth, alignment: .trailing)
+                .frame(width: side, alignment: .trailing)
                 .padding(.trailing, 10)
         }
         .padding(.horizontal, NotchViewModel.collapsedTopRadius)
@@ -75,10 +81,24 @@ struct CompactView: View {
             Image(systemName: "battery.25percent").foregroundStyle(.red)
         case .transient(.timerFinished):
             Image(systemName: "bell.fill").foregroundStyle(.orange)
+        case .transient(.headphones(let device, _)), .transient(.headphonesLow(let device, _)):
+            Image(systemName: device.symbol)
+        case .transient(.microphone(let isOn)):
+            Image(systemName: isOn ? "mic.fill" : "mic.slash.fill").foregroundStyle(isOn ? .green : .red)
+        case .transient(.capsLock(let isOn)):
+            Image(systemName: isOn ? "capslock.fill" : "capslock")
+                .foregroundStyle(isOn ? .green : .white.opacity(0.7))
+                .accessibilityLabel(Text(verbatim: "Caps Lock"))
+        case .transient(.microphoneStaysOn):
+            Image(systemName: "mic.fill").foregroundStyle(.orange)
+        case .transient(.screenshots(let urls)), .transient(.downloads(let urls)):
+            Image(nsImage: fileIcon(urls)).resizable().frame(width: 20, height: 20)
+        case .microphoneOff:
+            Image(systemName: "mic.slash.fill").foregroundStyle(.red)
         case .notification(let item):
             HStack(spacing: 6) {
                 AppIconView(icon: item.icon, size: 20)
-                Text(item.title).lineLimit(1)
+                if model.fitsBesideNotch(item) { Text(item.title).lineLimit(1) }
             }
         case .timer:
             Image(systemName: "timer").foregroundStyle(.orange)
@@ -89,9 +109,22 @@ struct CompactView: View {
         }
     }
 
+    private func fileIcon(_ urls: [URL]) -> NSImage {
+        let icon = NSWorkspace.shared.icon(forFile: urls.first?.path ?? "")
+        return Snapshot.isRendering ? Snapshot.flattened(icon) : icon
+    }
+
     private var isWidthPreview: Bool {
         if case .widthPreview = activity { return true }
         return false
+    }
+
+    private func label(_ color: Color) -> some View {
+        Text(model.trailingText(for: activity) ?? "")
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(color)
     }
 
     @ViewBuilder
@@ -99,30 +132,46 @@ struct CompactView: View {
         switch activity {
         case .level(let level):
             LevelBar(level: level)
-        case .transient(.charging(let level)):
-            Text("\(level)%").foregroundStyle(.green)
-        case .transient(.unplugged(let level)):
-            Text("\(level)%").foregroundStyle(.white.opacity(0.7))
-        case .transient(.lowBattery(let level)):
-            Text("\(level)%").foregroundStyle(.red)
+        case .transient(.charging):
+            label(.green)
+        case .transient(.unplugged):
+            label(.white.opacity(0.7))
+        case .transient(.lowBattery):
+            label(.red)
         case .transient(.timerFinished):
-            Text("Done").lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(.orange)
+            label(.orange)
+        case .transient(.headphones(_, let battery)):
+            label((battery ?? 100) < 20 ? .red : .green)
+        case .transient(.headphonesLow):
+            label(.red)
+        case .transient(.capsLock(let isOn)):
+            label(isOn ? .green : .white.opacity(0.7))
+        case .transient(.microphone(let isOn)):
+            label(isOn ? .green : .red)
+        case .transient(.microphoneStaysOn):
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        case .transient(.screenshots):
+            Image(systemName: "tray.fill").foregroundStyle(.white.opacity(0.7))
+        case .transient(.downloads):
+            Image(systemName: "arrow.down.circle.fill").foregroundStyle(.green)
+        case .microphoneOff:
+            label(.red)
         case .notification(let item):
-            Text(item.body.isEmpty ? (item.appName ?? "") : item.body)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.7))
-                .lineLimit(1)
+            if model.fitsBesideNotch(item) {
+                Text(item.compactBody)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(1)
+            } else {
+                Image(systemName: "bell.fill").foregroundStyle(.white.opacity(0.7))
+            }
         case .timer:
             Text(model.timer.remaining.clockString)
                 .monospacedDigit()
                 .countdownDigits(model.timer.remaining.clockString)
                 .foregroundStyle(.orange)
         case .event(let event), .eventBanner(let event):
-            Text(event.relativeLabel())
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(Color(nsColor: event.color))
+            label(Color(nsColor: event.color))
         case .media, .trackChange, .widthPreview:
             // The preview keeps animating even when nothing is playing.
             AudioBars(isPlaying: model.media.nowPlaying?.isPlaying ?? isWidthPreview, colors: model.media.artworkColors)

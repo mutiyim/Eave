@@ -14,6 +14,9 @@ struct NotificationItem: Identifiable, Equatable {
     /// The system banner element, used to "click" it while it is still on screen.
     let element: AXUIElement?
 
+    /// What stands next to the title in the closed island.
+    var compactBody: String { body.isEmpty ? (appName ?? "") : body }
+
     static func == (lhs: NotificationItem, rhs: NotificationItem) -> Bool { lhs.id == rhs.id }
 }
 

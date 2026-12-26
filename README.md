@@ -18,7 +18,7 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 | --- | --- |
 | <img src="docs/screenshots/expanded-notifications.png" width="400" alt="Notifications tab"> | <img src="docs/screenshots/expanded-mixer.png" width="400" alt="Mixer tab"> |
 | **Calendar** | **Timer** |
-| <img src="docs/screenshots/expanded-calendar.png" width="400" alt="Calendar tab"> | <img src="docs/screenshots/expanded-timer.png" width="400" alt="Timer tab"> |
+| <img src="docs/screenshots/expanded-calendar-reminders.png" width="400" alt="Calendar tab with events and reminders"> | <img src="docs/screenshots/expanded-timer.png" width="400" alt="Timer tab"> |
 | **Timer presets** | **Settings window** |
 | <img src="docs/screenshots/expanded-timer-idle.png" width="400" alt="Timer presets"> | <img src="docs/screenshots/settings-island.png" width="300" alt="Settings window"> |
 | **File shelf** | **Dropping a file** |
@@ -31,6 +31,7 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 | Music playing | <img src="docs/screenshots/compact-media.png" width="460" alt="Compact media activity"> |
 | Song changed | <img src="docs/screenshots/compact-track-change.png" width="460" alt="Track change banner below the notch"> |
 | New message | <img src="docs/screenshots/compact-notification.png" width="460" alt="Compact notification"> |
+| Headphones connected | <img src="docs/screenshots/compact-headphones.png" width="460" alt="Headphones and their battery"> |
 | Meeting soon | <img src="docs/screenshots/compact-event.png" width="460" alt="Compact calendar reminder"> |
 | Meeting named | <img src="docs/screenshots/compact-event-banner.png" width="460" alt="Event name below the notch"> |
 | Timer running | <img src="docs/screenshots/compact-timer.png" width="460" alt="Compact timer"> |
@@ -50,7 +51,12 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 - **Live activities.** Album art and an animated equalizer around the notch while music plays, with bars colored from the album cover. When the song changes, the island grows down for a few seconds to show the new title and artist. It also shows a countdown while a timer runs or a meeting is about to start.
 - **Notifications.** New Messages, Mail, Calendar (and any other app's) banners appear around the notch. Hover to read the whole message in the Notifications tab, click to open it. To keep an app out of the island, hover over one of its notifications and click the crossed-out bell; Settings lists muted apps and brings them back. macOS still shows their banners. Needs the Accessibility permission.
 - **Per-app volume.** A mixer tab lists every app that is playing sound, with its own 0–150% slider and mute. macOS has no built-in way to do this. Eave uses Core Audio process taps (macOS 14.2+), and only for apps whose volume you changed.
+- **Sound output.** Switch between speakers, headphones and displays at the top of the mixer. Headphones that connect show their name and, if they report it, their battery.
+- **Small signals.** Low headphone battery (at 20% and 10%, if the headphones report it) and Caps Lock.
+- **Microphone switch.** ⌃⌥⌘M, or the button in the mixer, turns the microphone off for every app. A red icon stays in the island while it is off.
+- **Screenshots and downloads.** Optional: new screenshots go to the shelf by themselves, and finished downloads are named in the island. Turn them on in Settings.
 - **Calendar.** Today's and tomorrow's events with a one-click **Join** button for Zoom, Meet, Teams and Webex links. Ten minutes before an event, the island shows a countdown around the notch. It names the event for a few seconds then, and again when it starts.
+- **Reminders.** Optional: those due today and overdue stand next to your events. Click the circle to complete one; click it again within three seconds to take that back.
 - **Timer.** 1/5/10/25 minute presets or any length you set with − and + (up to 3 hours; Eave remembers it), pause/resume, +1 min, and a sound when time is up.
 - **Volume and brightness.** The volume, mute and brightness keys show a slim level bar in the island instead of the macOS overlay, with the same 16 steps (quarter steps with Shift+Option). Whenever Eave can't change a level itself, the key goes to macOS as usual. Needs the Accessibility permission; a switch in Settings turns it off.
 - **Battery alerts.** A short banner when you plug in or unplug the charger, and when the battery drops below 20%.
@@ -97,6 +103,8 @@ Eave tells you when a new version is out. To update, replace the app in Applicat
 - While something is going on (music, a song change, a new message, a meeting soon, a running timer, the volume or brightness keys, the charger or a low battery) the island shows it around the notch without opening.
 - Seek by clicking or dragging the progress bar. In the mixer, double-click a percentage to reset it to 100%.
 - **Shelf.** Drag a file towards the notch and the island opens on the Shelf tab, also when set to open on click. Drop it on **Keep on shelf** or **AirDrop**. From the shelf, drag a file anywhere to copy it, double-click to open it, or right-click for Show in Finder, AirDrop and Remove. **Clear** empties the shelf, and **File shelf** in Settings turns the whole feature off (your shelf is kept).
+- **Microphone.** Eave silences every microphone macOS lets it control and puts each back as it was when you turn it on again or quit Eave. If the one in use has no such control, as with an iPhone used as a microphone, Eave says that it is still on.
+- **Downloads.** Open the island while a finished download is showing, and the file is on the shelf, ready to drag. The shelf keeps the last 10 automatic screenshots; the files themselves stay where they are.
 - **Settings**, **Eave Guide**, **Check for Updates…** and **Quit Eave** are in the drop icon's menu in the menu bar.
 
 ## Permissions and privacy
@@ -110,6 +118,11 @@ Each permission is asked for only when you allow it in the guide or first use th
 | Volume and brightness keys | Accessibility | Receive the volume, mute and brightness keys before macOS does. Eave asks for media key events only, never for what you type |
 | Per-app volume | System Audio Recording | Route an app's audio to change its volume. Nothing is recorded or saved |
 | Calendar | Calendars | Show upcoming events |
+| Reminders (off at first) | Reminders | Show today's reminders and complete the ones you tick |
+| Caps Lock | Accessibility | Notice the key. Eave listens to modifier keys only, not to what you type |
+| Screenshots on the shelf (off at first) | The folder macOS saves them in | Notice new screenshots |
+| Finished downloads (off at first) | Downloads folder | Notice new files |
+| Sound output, headphones, microphone switch | None | Eave changes the device settings and never listens to the microphone |
 
 Eave has no account, no analytics and no server. Three things go out over the network, all over HTTPS:
 

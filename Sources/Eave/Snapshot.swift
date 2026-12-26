@@ -19,6 +19,9 @@ enum Snapshot {
         if let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main {
             model.updateNotchSize(NotchWindowController.notchSize(of: screen))
         }
+        // `-sideWidth 40` checks the narrowest island.
+        let sideWidth = UserDefaults.standard.double(forKey: "sideWidth")
+        if sideWidth > 0 { model.settings.compactSideWidth = sideWidth }
         let track = NowPlaying(app: .music, title: "Midnight City", artist: "M83", album: "Hurry Up, We're Dreaming",
                                isPlaying: true, duration: 243, position: 84, positionDate: Date(), artworkURL: nil)
         let artwork = sampleArtwork()
@@ -56,10 +59,11 @@ enum Snapshot {
             MixerApp(bundleID: "com.apple.Safari", name: "Safari", icon: icon("com.apple.Safari"),
                      isPlaying: true, volume: 0.35, isMuted: false),
             MixerApp(bundleID: "com.hnc.Discord", name: "Discord", icon: icon("com.hnc.Discord"),
-                     isPlaying: true, volume: 1.3, isMuted: false),
-            MixerApp(bundleID: "com.apple.FaceTime", name: "FaceTime", icon: icon("com.apple.FaceTime"),
-                     isPlaying: false, volume: 1, isMuted: true),
+                     isPlaying: false, volume: 1.3, isMuted: true),
         ])
+
+        let headphones = AudioDevice(id: 1, uid: "preview", name: "AirPods Pro", symbol: "airpodspro", isHeadphones: true)
+        model.audioDevices.setPreview([headphones])
 
         // Compact live activities, in the island's priority order (lowest first).
         render(model, to: dir, name: "compact-media", compact: true)
@@ -76,6 +80,16 @@ enum Snapshot {
         model.notifications.setPreview(history: [message, mail], active: message)
         render(model, to: dir, name: "compact-notification", compact: true)
 
+        let long = NotificationItem(appName: "Messages", bundleID: "com.apple.MobileSMS", icon: message.icon,
+                                    title: "Deniz", body: "The table is at the back, next to the window. I'll be there ten minutes early, so just come in when you arrive.",
+                                    date: now, element: nil)
+        let short = NotificationItem(appName: "Messages", bundleID: "com.apple.MobileSMS", icon: message.icon,
+                                     title: "Ada", body: "OK!", date: now, element: nil)
+        for (item, name) in [(long, "compact-notification-long"), (short, "compact-notification-short")] {
+            model.notifications.setPreview(history: [message, mail], active: item)
+            render(model, to: dir, name: name, compact: true)
+        }
+
         // Every tab of the open island.
         model.notifications.setPreview(history: [message, mail], active: nil)
         withTransaction(Transaction(animation: nil)) { model.isExpanded = true }
@@ -85,6 +99,19 @@ enum Snapshot {
             model.tab = tab
             render(model, to: dir, name: name)
         }
+        let today = Calendar.current.startOfDay(for: now)
+        let todo = [
+            ReminderItem(id: "1", title: "Call the dentist", due: at(30), hasTime: true, list: "Personal", color: .systemBlue),
+            ReminderItem(id: "2", title: "Water the plants", due: today, hasTime: false, list: "Home", color: .systemGreen),
+            ReminderItem(id: "3", title: "Pay the electricity bill", due: today.addingTimeInterval(-86_400 / 2), hasTime: false,
+                         list: "Home", color: .systemGreen),
+        ]
+        model.reminders.setPreview(todo, completing: ["2"])
+        model.tab = .calendar
+        render(model, to: dir, name: "expanded-calendar-reminders")
+        model.calendar.setPreviewEvents([])
+        render(model, to: dir, name: "expanded-reminders")
+        model.calendar.setPreviewEvents(events)
         model.timer.stop()
         model.tab = .timer
         render(model, to: dir, name: "expanded-timer-idle")
@@ -111,6 +138,21 @@ enum Snapshot {
         model.show(.lowBattery(level: 15), for: 60)
         render(model, to: dir, name: "compact-low-battery", compact: true)
 
+        model.show(.headphones(headphones, battery: 80), for: 60)
+        render(model, to: dir, name: "compact-headphones", compact: true)
+        model.show(.headphonesLow(headphones, battery: 15), for: 60)
+        render(model, to: dir, name: "compact-headphones-low", compact: true)
+        model.show(.capsLock(isOn: true), for: 60)
+        render(model, to: dir, name: "compact-caps-lock", compact: true)
+        model.show(.downloads([URL(fileURLWithPath: "/Preview/Quarterly report.pdf")]), for: 60)
+        render(model, to: dir, name: "compact-download", compact: true)
+        model.show(.screenshots([URL(fileURLWithPath: "/Preview/Screenshot.png")]), for: 60)
+        render(model, to: dir, name: "compact-screenshot", compact: true)
+        model.show(.microphoneStaysOn, for: 60)
+        render(model, to: dir, name: "compact-microphone-stays-on", compact: true)
+        model.show(.microphone(isOn: false), for: 60)
+        render(model, to: dir, name: "compact-microphone-off", compact: true)
+
         // A level outranks even those.
         model.showLevel(LevelReading(kind: .volume, value: 0.5), for: 60)
         render(model, to: dir, name: "compact-volume", compact: true)
@@ -122,6 +164,9 @@ enum Snapshot {
         withTransaction(Transaction(animation: nil)) { model.isExpanded = true }
         render(model, to: dir, name: "expanded-brightness")
 
+        model.microphone.setPreview(isMuted: true)
+        model.tab = .mixer
+        render(model, to: dir, name: "expanded-mixer-microphone-off")
         model.settings.mutedApps = ["com.apple.mail": "Mail"]
         for pane in SettingsPane.allCases { renderForm(SettingsView(pane: pane, model: model), to: dir, name: "settings-\(pane.rawValue)") }
         withTransaction(Transaction(animation: nil)) { model.isExpanded = false }

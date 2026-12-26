@@ -10,6 +10,8 @@ final class HotKeys {
         case toggle = 1
         /// Only while an island opened from the keyboard is on screen.
         case close, previousTab, nextTab, action
+        /// Turns the microphone off and on: ⌃⌥⌘M.
+        case microphone
 
         static let whileOpen: [Key] = [.close, .previousTab, .nextTab, .action]
 
@@ -20,10 +22,11 @@ final class HotKeys {
             case .previousTab: return kVK_LeftArrow
             case .nextTab: return kVK_RightArrow
             case .action: return kVK_Space
+            case .microphone: return kVK_ANSI_M
             }
         }
 
-        fileprivate var modifiers: Int { self == .toggle ? controlKey | optionKey | cmdKey : 0 }
+        fileprivate var modifiers: Int { [.toggle, .microphone].contains(self) ? controlKey | optionKey | cmdKey : 0 }
     }
 
     var onPress: ((Key) -> Void)?

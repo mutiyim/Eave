@@ -38,7 +38,17 @@
 	<string>Eave shows your upcoming events in the notch and reminds you shortly before they start.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Eave shows your upcoming events in the notch and reminds you shortly before they start.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Eave puts new screenshots on its shelf. It only looks for new screenshots in this folder.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Eave puts new screenshots on its shelf. It only looks for new screenshots in this folder.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Eave tells you when a download has finished. It only looks for new files in this folder.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Eave shows today's reminders in the notch and completes the ones you tick.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Eave shows today's reminders in the notch and completes the ones you tick.</string>
 </dict>
 </plist>

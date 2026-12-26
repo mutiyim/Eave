@@ -2,3 +2,8 @@
 "NSAudioCaptureUsageDescription" = "Eave changes the volume of individual apps. It needs to route their audio, which macOS counts as system audio recording. Nothing is recorded or saved.";
 "NSCalendarsFullAccessUsageDescription" = "Eave shows your upcoming events in the notch and reminds you shortly before they start.";
 "NSCalendarsUsageDescription" = "Eave shows your upcoming events in the notch and reminds you shortly before they start.";
+"NSDesktopFolderUsageDescription" = "Eave puts new screenshots on its shelf. It only looks for new screenshots in this folder.";
+"NSDocumentsFolderUsageDescription" = "Eave puts new screenshots on its shelf. It only looks for new screenshots in this folder.";
+"NSDownloadsFolderUsageDescription" = "Eave tells you when a download has finished. It only looks for new files in this folder.";
+"NSRemindersFullAccessUsageDescription" = "Eave shows today's reminders in the notch and completes the ones you tick.";
+"NSRemindersUsageDescription" = "Eave shows today's reminders in the notch and completes the ones you tick.";

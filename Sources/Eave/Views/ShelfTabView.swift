@@ -289,8 +289,8 @@ private final class TileMouseView: NSView, NSDraggingSource, NSMenuDelegate {
         return menu
     }
 
-    func menuWillOpen(_ menu: NSMenu) { model?.isShelfMenuOpen = true }
-    func menuDidClose(_ menu: NSMenu) { model?.isShelfMenuOpen = false }
+    func menuWillOpen(_ menu: NSMenu) { model?.isMenuOpen = true }
+    func menuDidClose(_ menu: NSMenu) { model?.isMenuOpen = false }
 
     @objc private func open() { if let item { NSWorkspace.shared.open(item.url) } }
     @objc private func reveal() { if let item { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } }

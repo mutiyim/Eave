@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setupStatusItem()
         quitOnTerminationSignal()
         model.startLevelKeys()
+        model.startAlerts()
         model.updates.startAutomaticChecks { [settings = model.settings] in settings.checkForUpdates }
 
         NotificationCenter.default.addObserver(
@@ -36,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // Give every app its normal audio back immediately.
         model.mixer.tearDown()
+        model.microphone.tearDown()
+        model.reminders.tearDown()
         model.media.tearDown()
     }
 

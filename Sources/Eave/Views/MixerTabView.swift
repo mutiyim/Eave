@@ -1,10 +1,12 @@
 import SwiftUI
 
 struct MixerTabView: View {
+    let model: NotchViewModel
     @ObservedObject var mixer: MixerService
 
     var body: some View {
         VStack(spacing: 6) {
+            DeviceRow(model: model, devices: model.audioDevices, microphone: model.microphone)
             if mixer.permission == .denied {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
@@ -44,6 +46,88 @@ struct MixerTabView: View {
                 }
             }
         }
+    }
+}
+
+/// Where all sound goes, and the microphone switch.
+private struct DeviceRow: View {
+    let model: NotchViewModel
+    @ObservedObject var devices: AudioDevices
+    @ObservedObject var microphone: MicrophoneService
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Chip(symbol: devices.current?.symbol ?? "speaker.slash.fill", title: devices.current?.name ?? String(localized: "Sound output"),
+                 tint: .white, showsChevron: true, action: chooseOutput)
+                .accessibilityLabel(String(localized: "Sound output"))
+                .accessibilityValue(devices.current?.name ?? "")
+            Spacer(minLength: 0)
+            Chip(symbol: microphone.isMuted ? "mic.slash.fill" : "mic.fill",
+                 title: microphone.isMuted ? String(localized: "Microphone off") : String(localized: "Microphone on"),
+                 tint: microphone.isMuted ? .red : .white, showsChevron: false, action: model.toggleMicrophone)
+        }
+    }
+
+    private func chooseOutput() {
+        let menu = NSMenu()
+        for device in devices.outputs {
+            let item = ActionMenuItem(title: device.name) { devices.select(device) }
+            item.image = NSImage(systemSymbolName: device.symbol, accessibilityDescription: nil)
+            item.state = device.id == devices.currentID ? .on : .off
+            menu.addItem(item)
+        }
+        let location = NSEvent.mouseLocation
+        // Outside the button's own event: the menu runs until it is closed, and the
+        // island must stay open for as long, with the pointer over the menu.
+        RunLoop.main.perform {
+            MainActor.assumeIsolated {
+                model.isMenuOpen = true
+                menu.popUp(positioning: nil, at: NSPoint(x: location.x - 20, y: location.y - 12), in: nil)
+                model.isMenuOpen = false
+            }
+        }
+    }
+}
+
+private final class ActionMenuItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(title: String, run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(chosen), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func chosen() { run() }
+}
+
+private struct Chip: View {
+    let symbol: String
+    let title: String
+    let tint: Color
+    let showsChevron: Bool
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol).symbolSwap(symbol)
+                Text(title).lineLimit(1).truncationMode(.middle)
+                if showsChevron {
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold)).opacity(0.6)
+                }
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .padding(.horizontal, 10)
+            .frame(height: 22)
+            .background(Capsule().fill(tint.opacity(isHovered ? 0.24 : 0.14)))
+            .foregroundStyle(tint)
+        }
+        .buttonStyle(PressButtonStyle(scale: 0.96))
+        .onHover { isHovered = $0 }
     }
 }
 

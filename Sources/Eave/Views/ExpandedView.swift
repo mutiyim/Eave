@@ -36,8 +36,8 @@ struct ExpandedView: View {
         case .home: MediaPlayerView(media: model.media)
         case .shelf: ShelfTabView(model: model, shelf: model.shelf)
         case .notifications: NotificationsTabView(service: model.notifications, settings: model.settings)
-        case .mixer: MixerTabView(mixer: model.mixer)
-        case .calendar: CalendarTabView(calendar: model.calendar)
+        case .mixer: MixerTabView(model: model, mixer: model.mixer)
+        case .calendar: CalendarTabView(calendar: model.calendar, reminders: model.reminders)
         case .timer: TimerTabView(timer: model.timer, settings: model.settings)
         }
     }

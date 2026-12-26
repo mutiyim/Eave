@@ -8,6 +8,30 @@ enum TransientEvent: Equatable {
     case unplugged(level: Int)
     case lowBattery(level: Int)
     case timerFinished
+    case headphones(AudioDevice, battery: Int?)
+    case headphonesLow(AudioDevice, battery: Int)
+    case microphone(isOn: Bool)
+    case capsLock(isOn: Bool)
+    /// The microphone in use has no control Eave could turn off.
+    case microphoneStaysOn
+    case screenshots([URL])
+    case downloads([URL])
+
+    /// Title and subtitle, for the ones that need words.
+    var banner: (title: String, subtitle: String)? {
+        func files(_ urls: [URL]) -> String {
+            urls.count == 1 ? urls[0].lastPathComponent : String(localized: "\(urls.count) files")
+        }
+        switch self {
+        case .headphones(let device, _): return (device.name, String(localized: "Connected"))
+        case .headphonesLow(let device, _): return (device.name, String(localized: "Low battery"))
+        case .microphoneStaysOn:
+            return (String(localized: "The microphone is still on"), String(localized: "Eave can't turn this one off."))
+        case .screenshots(let urls): return (files(urls), String(localized: "Added to the shelf"))
+        case .downloads(let urls): return (files(urls), String(localized: "Download finished"))
+        case .charging, .unplugged, .lowBattery, .timerFinished, .microphone, .capsLock: return nil
+        }
+    }
 }
 
 /// What the compact (not hovered) island is currently showing, by priority.
@@ -23,6 +47,8 @@ enum CompactActivity: Equatable {
     case timer
     case event(CalendarEvent)
     case media
+    /// Nothing else to show, but the microphone is off.
+    case microphoneOff
     /// Shown while the width slider moves, so the change is visible live.
     case widthPreview
 
@@ -37,6 +63,7 @@ enum CompactActivity: Equatable {
         case .timer: return "timer"
         case .event(let e): return "event-\(e.id)"
         case .media: return "media"
+        case .microphoneOff: return "microphoneOff"
         case .widthPreview: return "widthPreview"
         }
     }
@@ -90,8 +117,6 @@ final class NotchViewModel: ObservableObject {
     static let expandedTopRadius: CGFloat = 12
     /// Narrowest side that fits the level bar and its percentage.
     static let levelSideWidth: CGFloat = 100
-    /// Narrowest side that fits "10 dk sonra", scaled down.
-    static let eventSideWidth: CGFloat = 56
 
     @Published var isExpanded = false
     @Published var tab: Tab = .home
@@ -111,15 +136,20 @@ final class NotchViewModel: ObservableObject {
     @Published var dropTarget: DropTarget?
     /// These keep the island open while the pointer is elsewhere.
     var isDraggingFromShelf = false
-    var isShelfMenuOpen = false
-    var holdsIslandOpen: Bool { isDraggingFromShelf || isShelfMenuOpen || airDrop.isSending }
+    var isMenuOpen = false
+    var holdsIslandOpen: Bool { isDraggingFromShelf || isMenuOpen || airDrop.isSending }
 
     let media = MediaService()
     let battery = BatteryService()
     let timer = TimerService()
     let calendar = CalendarService()
+    let reminders = ReminderService()
+    let capsLock = CapsLockMonitor()
     let notifications = NotificationService()
     let mixer = MixerService()
+    let audioDevices = AudioDevices()
+    let microphone = MicrophoneService()
+    let fileAlerts = FileAlerts()
     let levelKeys = LevelKeyService()
     /// In memory for `--snapshot`, so snapshot runs never touch the real shelf.
     let shelf = ShelfStore(directory: CommandLine.arguments.contains("--snapshot") ? nil : ShelfStore.defaultDirectory)
@@ -149,6 +179,8 @@ final class NotchViewModel: ObservableObject {
         calendar.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         notifications.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         mixer.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
+        audioDevices.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
+        microphone.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         launchAtLogin.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         settings.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         shelf.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
@@ -246,6 +278,68 @@ final class NotchViewModel: ObservableObject {
             .store(in: &cancellables)
     }
 
+    /// Not in `init`, for the same reason: this watches folders and can turn microphones off.
+    func startAlerts() {
+        audioDevices.onConnect = { [weak self] device, details in
+            MainActor.assumeIsolated {
+                guard let self, self.settings.showHeadphones else { return }
+                var device = device
+                if details.isSpeaker { device.symbol = "hifispeaker.fill" }
+                self.show(.headphones(device, battery: details.battery), for: 4)
+            }
+        }
+
+        audioDevices.onLowBattery = { [weak self] device, details in
+            MainActor.assumeIsolated {
+                guard let battery = details.battery else { return }
+                var device = device
+                if details.isSpeaker { device.symbol = "hifispeaker.fill" }
+                self?.show(.headphonesLow(device, battery: battery), for: 6)
+            }
+        }
+        settings.$showHeadphones
+            .sink { [weak self] in self?.audioDevices.setBatteryChecks($0) }
+            .store(in: &cancellables)
+
+        capsLock.onChange = { [weak self] in self?.show(.capsLock(isOn: $0), for: 1.5) }
+        settings.$showCapsLock.combineLatest(notifications.$isTrusted) { $0 && $1 }
+            .sink { [weak self] in self?.capsLock.setEnabled($0) }
+            .store(in: &cancellables)
+
+        settings.$showReminders
+            .sink { [weak self] in self?.reminders.setEnabled($0) }
+            .store(in: &cancellables)
+
+        microphone.start()
+        microphone.onLost = { [weak self] in MainActor.assumeIsolated { self?.show(.microphone(isOn: true), for: 3) } }
+
+        fileAlerts.onScreenshots = { [weak self] urls in
+            guard let self else { return }
+            let left = self.shelf.addScreenshots(urls)
+            let added = urls.filter { !left.contains($0) }
+            if !added.isEmpty { self.show(.screenshots(added), for: 4) }
+        }
+        fileAlerts.onDownloads = { [weak self] in self?.show(.downloads($0), for: 5) }
+        settings.$screenshotsToShelf.combineLatest(settings.$fileShelf) { $0 && $1 }
+            .sink { [weak self] in self?.fileAlerts.setScreenshots($0) }
+            .store(in: &cancellables)
+        settings.$showDownloads
+            .sink { [weak self] in self?.fileAlerts.setDownloads($0) }
+            .store(in: &cancellables)
+    }
+
+    func toggleMicrophone() {
+        microphone.toggle { [weak self] isMuted in
+            MainActor.assumeIsolated {
+                if let isMuted {
+                    self?.show(.microphone(isOn: !isMuted), for: 1.5)
+                } else {
+                    self?.show(.microphoneStaysOn, for: 4)
+                }
+            }
+        }
+    }
+
     /// Shows a level and restarts its timeout.
     func showLevel(_ reading: LevelReading, for seconds: TimeInterval = 1.5) {
         levelWork?.cancel()
@@ -260,6 +354,7 @@ final class NotchViewModel: ObservableObject {
 
     /// Shows the width preview and restarts its 2 s timeout.
     private func showWidthPreview() {
+        guard !Snapshot.isRendering else { return }
         widthPreviewWork?.cancel()
         withAnimation(.notchActivity) { isWidthPreviewActive = true }
         let work = DispatchWorkItem { [weak self] in
@@ -327,6 +422,7 @@ final class NotchViewModel: ObservableObject {
         if timer.isActive { return .timer }
         if let event = calendar.eventToRemind() { return .event(event) }
         if let now = media.nowPlaying, now.isPlaying { return .media }
+        if microphone.isMuted { return .microphoneOff }
         return nil
     }
 
@@ -336,22 +432,74 @@ final class NotchViewModel: ObservableObject {
         return (min(base, maxSide), min((base * 130 / 64).rounded(), maxSide))
     }
 
+    private var sideWidths: (compact: CGFloat, notification: CGFloat) {
+        Self.sideWidths(base: settings.compactSideWidth, notchWidth: notchSize.width, panelWidth: Self.panelWidth)
+    }
+
+    /// The width from Settings, or more when the activity needs it.
     var compactSideWidth: CGFloat {
-        let widths = Self.sideWidths(base: settings.compactSideWidth, notchWidth: notchSize.width, panelWidth: Self.panelWidth)
-        if case .notification = compactActivity { return widths.notification }
-        if case .level = compactActivity { return max(widths.compact, Self.levelSideWidth) }
-        switch compactActivity {
-        case .event, .eventBanner: return max(widths.compact, Self.eventSideWidth)
-        default: return widths.compact
+        let widths = sideWidths
+        guard let activity = compactActivity else { return widths.compact }
+        switch activity {
+        case .level: return max(widths.compact, Self.levelSideWidth)
+        case .notification(let item) where fitsBesideNotch(item): return widths.notification
+        default:
+            let leading = 22 + (showsMicrophoneBadge(for: activity) ? IslandLayout.badgeWidth : 0)
+            let trailing = trailingText(for: activity).map { IslandLayout.width($0, IslandLayout.stripFont) } ?? 0
+            return max(widths.compact, max(leading, trailing) + IslandLayout.sideInset)
         }
     }
 
-    /// Whether the island grows down to show a title below the notch.
-    private var showsBanner: Bool {
-        switch compactActivity {
-        case .trackChange, .eventBanner: return true
-        default: return false
+    /// The short text right of the notch.
+    func trailingText(for activity: CompactActivity) -> String? {
+        switch activity {
+        case .transient(.charging(let level)), .transient(.unplugged(let level)), .transient(.lowBattery(let level)):
+            return String(localized: "\(level)%")
+        case .transient(.headphones(_, let battery)): return battery.map { String(localized: "\($0)%") }
+        case .transient(.headphonesLow(_, let battery)): return String(localized: "\(battery)%")
+        case .transient(.capsLock(let isOn)): return isOn ? String(localized: "On") : String(localized: "Off")
+        case .transient(.timerFinished): return String(localized: "Done")
+        case .transient(.microphone(let isOn)): return isOn ? String(localized: "On") : String(localized: "Off")
+        case .microphoneOff: return String(localized: "Off")
+        case .timer: return timer.remaining.clockString
+        case .event(let event), .eventBanner(let event): return event.relativeLabel()
+        case .level, .widthPreview, .notification, .trackChange, .media,
+             .transient(.microphoneStaysOn), .transient(.screenshots), .transient(.downloads): return nil
         }
+    }
+
+    /// While the microphone is off, every other activity carries a small reminder.
+    func showsMicrophoneBadge(for activity: CompactActivity) -> Bool {
+        switch activity {
+        case .microphoneOff, .transient(.microphone), .transient(.microphoneStaysOn): return false
+        default: return microphone.isMuted
+        }
+    }
+
+    func fitsBesideNotch(_ item: NotificationItem) -> Bool {
+        IslandLayout.fitsBesideNotch(title: item.title, body: item.compactBody, side: sideWidths.notification,
+                                     hasBadge: microphone.isMuted)
+    }
+
+    /// What the island shows below the notch, if the activity needs more than the strip.
+    func banner(for activity: CompactActivity) -> (title: String, subtitle: String)? {
+        switch activity {
+        case .trackChange(let track):
+            // The live track when it still matches, so late metadata shows up in place.
+            let live = media.nowPlaying.flatMap { $0.isSameTrack(as: track) ? $0 : nil } ?? track
+            return (live.title, live.artist)
+        case .eventBanner(let event): return (event.title, event.timeRangeText)
+        case .transient(let event): return event.banner
+        case .notification(let item) where !fitsBesideNotch(item):
+            return (item.title, item.compactBody.split(whereSeparator: \.isNewline).joined(separator: " "))
+        default: return nil
+        }
+    }
+
+    /// Only a message is worth a second line.
+    func bannerLines(for activity: CompactActivity) -> Int {
+        if case .notification = activity { return 2 }
+        return 1
     }
 
     /// The tabs the header shows, left to right.
@@ -376,20 +524,30 @@ final class NotchViewModel: ObservableObject {
         let hasNotification = notifications.active != nil
         var instant = Transaction(animation: nil)
         instant.disablesAnimations = true
+        // Opening the island on a file's banner is how to get hold of the file.
+        if settings.fileShelf, let files = bannerFiles {
+            shelf.add(files)
+            withTransaction(instant) { tab = .shelf }
+            return
+        }
         withTransaction(instant) { tab = hasNotification ? .notifications : .home }
         if hasNotification { notifications.dismissActive() }
+    }
+
+    private var bannerFiles: [URL]? {
+        switch transient {
+        case .downloads(let urls), .screenshots(let urls): return urls
+        default: return nil
+        }
     }
 
     var topRadius: CGFloat {
         isExpanded ? Self.expandedTopRadius : Self.collapsedTopRadius
     }
 
-    /// Height the banner adds below the notch strip.
-    static let trackBannerExtra: CGFloat = 44
-
     var bottomRadius: CGFloat {
         if isExpanded { return 32 }
-        if showsBanner { return 16 }
+        if let activity = compactActivity, banner(for: activity) != nil { return 16 }
         return 10
     }
 
@@ -397,13 +555,14 @@ final class NotchViewModel: ObservableObject {
     var shapeSize: CGSize {
         if isExpanded { return Self.expandedSize }
         let ears = 2 * Self.collapsedTopRadius
-        if showsBanner {
-            let width = max(notchSize.width + 2 * compactSideWidth + ears, 320)
-            return CGSize(width: width, height: notchSize.height + Self.trackBannerExtra)
+        guard let activity = compactActivity else {
+            return CGSize(width: notchSize.width + ears, height: notchSize.height)
         }
-        if compactActivity != nil {
-            return CGSize(width: notchSize.width + 2 * compactSideWidth + ears, height: notchSize.height)
-        }
-        return CGSize(width: notchSize.width + ears, height: notchSize.height)
+        let strip = notchSize.width + 2 * compactSideWidth + ears
+        guard let banner = banner(for: activity) else { return CGSize(width: strip, height: notchSize.height) }
+        let layout = IslandLayout.banner(title: banner.title, subtitle: banner.subtitle, strip: strip,
+                                         maxLines: bannerLines(for: activity))
+        return CGSize(width: layout.width, height: notchSize.height + IslandLayout.bannerHeight
+            + CGFloat(layout.lines - 1) * IslandLayout.bannerLineHeight)
     }
 }

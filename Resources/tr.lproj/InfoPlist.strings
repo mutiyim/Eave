@@ -2,3 +2,8 @@
 "NSAudioCaptureUsageDescription" = "Eave uygulamaların ses düzeyini ayrı ayrı değiştirir. Bunun için seslerini yönlendirmesi gerekir; macOS bunu sistem sesi kaydı sayar. Hiçbir şey kaydedilmez veya saklanmaz.";
 "NSCalendarsFullAccessUsageDescription" = "Eave yaklaşan etkinliklerinizi çentikte gösterir ve başlamadan kısa süre önce hatırlatır.";
 "NSCalendarsUsageDescription" = "Eave yaklaşan etkinliklerinizi çentikte gösterir ve başlamadan kısa süre önce hatırlatır.";
+"NSDesktopFolderUsageDescription" = "Eave yeni ekran görüntülerini rafına koyar. Bu klasörde yalnız yeni ekran görüntülerine bakar.";
+"NSDocumentsFolderUsageDescription" = "Eave yeni ekran görüntülerini rafına koyar. Bu klasörde yalnız yeni ekran görüntülerine bakar.";
+"NSDownloadsFolderUsageDescription" = "Eave indirme bitince haber verir. Bu klasörde yalnız yeni dosyalara bakar.";
+"NSRemindersFullAccessUsageDescription" = "Eave bugünkü anımsatıcıları çentikte gösterir ve işaretlediklerinizi tamamlar.";
+"NSRemindersUsageDescription" = "Eave bugünkü anımsatıcıları çentikte gösterir ve işaretlediklerinizi tamamlar.";

@@ -31,6 +31,12 @@ final class SettingsStore: ObservableObject {
     private static let keyboardShortcutKey = "settings.keyboardShortcut"
     private static let customTimerKey = "settings.customTimerMinutes"
     private static let mutedAppsKey = "settings.mutedApps"
+    private static let screenshotsToShelfKey = "settings.screenshotsToShelf"
+    private static let showDownloadsKey = "settings.showDownloads"
+    private static let showHeadphonesKey = "settings.showHeadphones"
+    private static let microphoneShortcutKey = "settings.microphoneShortcut"
+    private static let showCapsLockKey = "settings.showCapsLock"
+    private static let showRemindersKey = "settings.showReminders"
     private static let checkForUpdatesKey = "settings.checkForUpdates"
 
     private let defaults: UserDefaults?
@@ -89,6 +95,36 @@ final class SettingsStore: ObservableObject {
         didSet { defaults?.set(mutedApps, forKey: Self.mutedAppsKey) }
     }
 
+    /// Put new screenshots on the shelf. Off at first: macOS asks for the folder.
+    @Published var screenshotsToShelf: Bool {
+        didSet { defaults?.set(screenshotsToShelf, forKey: Self.screenshotsToShelfKey) }
+    }
+
+    /// Name finished downloads in the island. Off at first: macOS asks for the folder.
+    @Published var showDownloads: Bool {
+        didSet { defaults?.set(showDownloads, forKey: Self.showDownloadsKey) }
+    }
+
+    /// Name headphones in the island when they connect and when their charge gets low.
+    @Published var showHeadphones: Bool {
+        didSet { defaults?.set(showHeadphones, forKey: Self.showHeadphonesKey) }
+    }
+
+    /// ⌃⌥⌘M turns the microphone off and on.
+    @Published var microphoneShortcut: Bool {
+        didSet { defaults?.set(microphoneShortcut, forKey: Self.microphoneShortcutKey) }
+    }
+
+    /// Show briefly when Caps Lock goes on or off.
+    @Published var showCapsLock: Bool {
+        didSet { defaults?.set(showCapsLock, forKey: Self.showCapsLockKey) }
+    }
+
+    /// Today's reminders in the Calendar tab. Off at first: macOS asks for access.
+    @Published var showReminders: Bool {
+        didSet { defaults?.set(showReminders, forKey: Self.showRemindersKey) }
+    }
+
     /// Ask GitHub once a day whether a newer version is out.
     @Published var checkForUpdates: Bool {
         didSet { defaults?.set(checkForUpdates, forKey: Self.checkForUpdatesKey) }
@@ -116,6 +152,12 @@ final class SettingsStore: ObservableObject {
         keyboardShortcut = defaults?.object(forKey: Self.keyboardShortcutKey) as? Bool ?? true
         customTimerMinutes = TimerLength.clamp(defaults?.object(forKey: Self.customTimerKey) as? Int ?? TimerLength.initial)
         mutedApps = defaults?.dictionary(forKey: Self.mutedAppsKey) as? [String: String] ?? [:]
+        screenshotsToShelf = defaults?.object(forKey: Self.screenshotsToShelfKey) as? Bool ?? false
+        showDownloads = defaults?.object(forKey: Self.showDownloadsKey) as? Bool ?? false
+        showHeadphones = defaults?.object(forKey: Self.showHeadphonesKey) as? Bool ?? true
+        microphoneShortcut = defaults?.object(forKey: Self.microphoneShortcutKey) as? Bool ?? true
+        showCapsLock = defaults?.object(forKey: Self.showCapsLockKey) as? Bool ?? true
+        showReminders = defaults?.object(forKey: Self.showRemindersKey) as? Bool ?? false
         checkForUpdates = defaults?.object(forKey: Self.checkForUpdatesKey) as? Bool ?? true
         if let stored = defaults?.object(forKey: Self.widthKey) as? Double {
             compactSideWidth = min(max(CGFloat(stored), Self.widthRange.lowerBound), Self.widthRange.upperBound)

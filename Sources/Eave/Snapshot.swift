@@ -123,7 +123,10 @@ enum Snapshot {
         render(model, to: dir, name: "expanded-brightness")
 
         model.settings.mutedApps = ["com.apple.mail": "Mail"]
-        for pane in SettingsPane.allCases { renderSettings(pane, model, to: dir) }
+        for pane in SettingsPane.allCases { renderForm(SettingsView(pane: pane, model: model), to: dir, name: "settings-\(pane.rawValue)") }
+        withTransaction(Transaction(animation: nil)) { model.isExpanded = false }
+        renderForm(WelcomeView(model: model, onDone: {}), to: dir, name: "welcome")
+        renderForm(WelcomeView(model: model, page: .permissions, onDone: {}), to: dir, name: "welcome-permissions")
 
         print("Snapshots written to \(dir.path)")
         return true
@@ -146,8 +149,8 @@ enum Snapshot {
     }
 
     /// A grouped `Form` is AppKit-backed and renders blank through `ImageRenderer`, so draw it offscreen.
-    private static func renderSettings(_ pane: SettingsPane, _ model: NotchViewModel, to dir: URL) {
-        let host = NSHostingView(rootView: SettingsView(pane: pane, model: model))
+    private static func renderForm(_ view: some View, to dir: URL, name: String) {
+        let host = NSHostingView(rootView: view)
         host.frame = CGRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .aqua)
@@ -158,7 +161,7 @@ enum Snapshot {
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
         host.cacheDisplay(in: host.bounds, to: rep)
         guard let png = rep.representation(using: .png, properties: [:]) else { return }
-        try? png.write(to: dir.appendingPathComponent("settings-\(pane.rawValue).png"))
+        try? png.write(to: dir.appendingPathComponent("\(name).png"))
     }
 
     /// Redraws an app icon as a plain bitmap; the raw workspace icons dim the whole render.

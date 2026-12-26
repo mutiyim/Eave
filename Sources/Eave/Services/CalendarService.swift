@@ -88,6 +88,12 @@ final class CalendarService: ObservableObject {
         reload()
     }
 
+    /// Picks up a change made in System Settings.
+    func refreshAccess() {
+        guard !isPreview, Self.currentAccess() != access else { return }
+        reload()
+    }
+
     func reload() {
         guard !isPreview else { return }
         let status = Self.currentAccess()

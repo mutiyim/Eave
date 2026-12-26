@@ -11,12 +11,21 @@ final class LaunchAtLoginService: ObservableObject {
 
     private static let configuredKey = "launchAtLogin.configured"
 
+    /// True the first time Eave runs on this Mac. Every version so far has left the
+    /// key behind, so an update doesn't count.
+    let isFirstLaunch: Bool
+
     init(applyDefault: Bool = true) {
+        isFirstLaunch = applyDefault && Self.isFirstLaunch(.standard)
         refresh()
-        if applyDefault, !UserDefaults.standard.bool(forKey: Self.configuredKey) {
+        if isFirstLaunch {
             UserDefaults.standard.set(true, forKey: Self.configuredKey)
             setEnabled(true)
         }
+    }
+
+    static func isFirstLaunch(_ defaults: UserDefaults) -> Bool {
+        !defaults.bool(forKey: configuredKey)
     }
 
     private var isPreview = false

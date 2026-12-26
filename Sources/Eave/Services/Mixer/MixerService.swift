@@ -137,13 +137,19 @@ final class MixerService: ObservableObject {
 
     // MARK: - Process discovery
 
-    func refresh() {
+    /// Picks up a change made in System Settings.
+    func refreshPermission() {
         guard !isPreview else { return }
         let status = AudioCapturePermission.status
         if status != permission {
             permission = status
             DiagnosticsLog.write("mixer permission: \(status)")
         }
+    }
+
+    func refresh() {
+        guard !isPreview else { return }
+        refreshPermission()
 
         var grouped: [String: [AudioObjectID]] = [:]
         var playing = Set<String>()

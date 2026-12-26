@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var updateItem: NSMenuItem?
     private var settingsWindow: SettingsWindowController?
+    private var welcomeWindow: WelcomeWindowController?
     private var terminationSignal: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -15,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notchController = controller
 
         settingsWindow = SettingsWindowController(model: model)
+        welcomeWindow = WelcomeWindowController(model: model)
 
         setupStatusItem()
         quitOnTerminationSignal()
@@ -27,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             name: NSApplication.didChangeScreenParametersNotification,
             object: nil
         )
+
+        if model.launchAtLogin.isFirstLaunch { openGuide() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -67,6 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let settings = NSMenuItem(title: String(localized: "Settings…"), action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
+        let guide = NSMenuItem(title: String(localized: "Eave Guide"), action: #selector(openGuide), keyEquivalent: "")
+        guide.target = self
+        menu.addItem(guide)
         let check = NSMenuItem(title: String(localized: "Check for Updates…"), action: #selector(checkForUpdates), keyEquivalent: "")
         check.target = self
         menu.addItem(check)
@@ -119,6 +126,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openSettings() {
         settingsWindow?.show()
+    }
+
+    @objc private func openGuide() {
+        welcomeWindow?.show()
     }
 
     @objc private func saveNotificationDump() {

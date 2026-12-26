@@ -76,7 +76,7 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
    - Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to the Eave message, then confirm.
    - You only do this once.
 
-Eave starts at login from then on. You can turn that off in Settings.
+A short guide opens on the first launch: how to use the island, and what each permission is for. Eave starts at login from then on; you can turn that off in the guide or in Settings.
 
 Eave tells you when a new version is out. To update, replace the app in Applications with the new version. Releases after 0.3.0 all carry the same signature, so your permissions stay in place. Only the update from 0.3.0 or older asks for them once more; if a switch won't stay on, see [Troubleshooting](#troubleshooting).
 
@@ -97,11 +97,11 @@ Eave tells you when a new version is out. To update, replace the app in Applicat
 - While something is going on (music, a song change, a new message, a meeting soon, a running timer, the volume or brightness keys, the charger or a low battery) the island shows it around the notch without opening.
 - Seek by clicking or dragging the progress bar. In the mixer, double-click a percentage to reset it to 100%.
 - **Shelf.** Drag a file towards the notch and the island opens on the Shelf tab, also when set to open on click. Drop it on **Keep on shelf** or **AirDrop**. From the shelf, drag a file anywhere to copy it, double-click to open it, or right-click for Show in Finder, AirDrop and Remove. **Clear** empties the shelf, and **File shelf** in Settings turns the whole feature off (your shelf is kept).
-- **Settings**, **Check for Updates…** and **Quit Eave** are in the drop icon's menu in the menu bar.
+- **Settings**, **Eave Guide**, **Check for Updates…** and **Quit Eave** are in the drop icon's menu in the menu bar.
 
 ## Permissions and privacy
 
-Each permission is asked for only when you first use the feature that needs it. Everything works without the others.
+Each permission is asked for only when you allow it in the guide or first use the feature that needs it. Everything works without the others.
 
 | Feature | Permission | Why |
 | --- | --- | --- |

@@ -28,6 +28,7 @@ struct SettingsView: View {
     @ObservedObject var launchAtLogin: LaunchAtLoginService
     @ObservedObject var notifications: NotificationService
     @ObservedObject var updates: UpdateChecker
+    @ObservedObject var installer: UpdateInstaller
     @ObservedObject var fileAlerts: FileAlerts
     @ObservedObject var reminders: ReminderService
 
@@ -40,6 +41,7 @@ struct SettingsView: View {
         launchAtLogin = model.launchAtLogin
         notifications = model.notifications
         updates = model.updates
+        installer = model.installer
         fileAlerts = model.fileAlerts
         reminders = model.reminders
     }
@@ -95,11 +97,26 @@ struct SettingsView: View {
         Section("Updates") {
             Toggle("Check for updates automatically", isOn: $settings.checkForUpdates)
                 .onChange(of: settings.checkForUpdates) { updates.checkIfDue() }
+            if settings.checkForUpdates {
+                Toggle(isOn: $settings.installUpdates) {
+                    Text("Install updates automatically")
+                    Text("While you're away from the Mac, or when you quit Eave. Eave restarts by itself.")
+                }
+            }
             if let update = updates.available {
                 HStack {
                     Text("Version \(update.version) is available")
                     Spacer()
-                    Button("Open Release Page") { NSWorkspace.shared.open(update.url) }
+                    if installer.canInstall {
+                        Button("Install and Restart") {
+                            Task {
+                                if await installer.prepare(update) { installer.installAndRestart() } else { NSWorkspace.shared.open(update.url) }
+                            }
+                        }
+                        .disabled(installer.isPreparing)
+                    } else {
+                        Button("Open Release Page") { NSWorkspace.shared.open(update.url) }
+                    }
                 }
             }
             HStack {

@@ -37,6 +37,7 @@ final class SettingsStore: ObservableObject {
     private static let microphoneShortcutKey = "settings.microphoneShortcut"
     private static let showCapsLockKey = "settings.showCapsLock"
     private static let showRemindersKey = "settings.showReminders"
+    private static let installUpdatesKey = "settings.installUpdates"
     private static let checkForUpdatesKey = "settings.checkForUpdates"
 
     private let defaults: UserDefaults?
@@ -125,6 +126,11 @@ final class SettingsStore: ObservableObject {
         didSet { defaults?.set(showReminders, forKey: Self.showRemindersKey) }
     }
 
+    /// Install newer versions without asking.
+    @Published var installUpdates: Bool {
+        didSet { defaults?.set(installUpdates, forKey: Self.installUpdatesKey) }
+    }
+
     /// Ask GitHub once a day whether a newer version is out.
     @Published var checkForUpdates: Bool {
         didSet { defaults?.set(checkForUpdates, forKey: Self.checkForUpdatesKey) }
@@ -158,6 +164,7 @@ final class SettingsStore: ObservableObject {
         microphoneShortcut = defaults?.object(forKey: Self.microphoneShortcutKey) as? Bool ?? true
         showCapsLock = defaults?.object(forKey: Self.showCapsLockKey) as? Bool ?? true
         showReminders = defaults?.object(forKey: Self.showRemindersKey) as? Bool ?? false
+        installUpdates = defaults?.object(forKey: Self.installUpdatesKey) as? Bool ?? true
         checkForUpdates = defaults?.object(forKey: Self.checkForUpdatesKey) as? Bool ?? true
         if let stored = defaults?.object(forKey: Self.widthKey) as? Double {
             compactSideWidth = min(max(CGFloat(stored), Self.widthRange.lowerBound), Self.widthRange.upperBound)

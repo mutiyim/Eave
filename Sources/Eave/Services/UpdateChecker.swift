@@ -6,8 +6,7 @@ struct AppUpdate: Equatable {
     let url: URL
 }
 
-/// Asks GitHub whether a newer Eave is out. It only tells: nothing is downloaded
-/// or installed. Pass `nil` defaults to remember nothing (used by `--snapshot`).
+/// Asks GitHub whether a newer Eave is out. Installing it is `UpdateInstaller`'s part. Pass `nil` defaults to remember nothing (used by `--snapshot`).
 @MainActor
 final class UpdateChecker: ObservableObject {
     typealias Fetch = (URLRequest) async throws -> (Data, URLResponse)
@@ -116,14 +115,14 @@ final class UpdateChecker: ObservableObject {
     }
 
     /// "v0.3.0" or "0.10" as numbers; `nil` for anything else.
-    static func versionNumbers(_ version: String) -> [Int]? {
+    nonisolated static func versionNumbers(_ version: String) -> [Int]? {
         let text = version.hasPrefix("v") ? version.dropFirst() : version[...]
         let parts = text.split(separator: ".", omittingEmptySubsequences: false)
         let numbers = parts.compactMap { Int($0) }
         return numbers.count == parts.count ? numbers : nil
     }
 
-    static func isNewer(_ version: String, than current: String) -> Bool {
+    nonisolated static func isNewer(_ version: String, than current: String) -> Bool {
         guard var new = versionNumbers(version), var old = versionNumbers(current) else { return false }
         let count = max(new.count, old.count)
         new += Array(repeating: 0, count: count - new.count)

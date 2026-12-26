@@ -50,11 +50,11 @@ struct CompactView: View {
         return HStack(spacing: 0) {
             HStack(spacing: 5) {
                 leading
-                if model.showsMicrophoneBadge(for: activity) {
-                    Image(systemName: "mic.slash.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.red)
-                        .accessibilityLabel(Text("Microphone off"))
+                ForEach(model.badges(for: activity), id: \.self) { badge in
+                    Image(systemName: badge == .awake ? "cup.and.saucer.fill" : "mic.slash.fill")
+                        .font(.system(size: badge == .awake ? 9 : 11, weight: .semibold))
+                        .foregroundStyle(badge == .awake ? .yellow : .red)
+                        .accessibilityLabel(badge == .awake ? Text("Keep awake") : Text("Microphone off"))
                 }
             }
                 .frame(width: side, alignment: .leading)
@@ -85,6 +85,15 @@ struct CompactView: View {
             Image(systemName: device.symbol)
         case .transient(.microphone(let isOn)):
             Image(systemName: isOn ? "mic.fill" : "mic.slash.fill").foregroundStyle(isOn ? .green : .red)
+        case .awake:
+            Image(systemName: "cup.and.saucer.fill").foregroundStyle(.yellow)
+                .accessibilityLabel(Text("Keep awake"))
+        case .transient(.awakeEnded):
+            Image(systemName: "moon.zzz.fill").foregroundStyle(.white.opacity(0.7))
+        case .transient(.updated):
+            Image(systemName: "drop.fill")
+        case .stopwatch:
+            Image(systemName: "stopwatch").foregroundStyle(.orange)
         case .transient(.capsLock(let isOn)):
             Image(systemName: isOn ? "capslock.fill" : "capslock")
                 .foregroundStyle(isOn ? .green : .white.opacity(0.7))
@@ -144,6 +153,14 @@ struct CompactView: View {
             label((battery ?? 100) < 20 ? .red : .green)
         case .transient(.headphonesLow):
             label(.red)
+        case .awake:
+            label(.yellow)
+        case .transient(.awakeEnded):
+            EmptyView()
+        case .transient(.updated):
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        case .stopwatch:
+            label(model.stopwatch.isRunning ? .orange : .orange.opacity(0.5))
         case .transient(.capsLock(let isOn)):
             label(isOn ? .green : .white.opacity(0.7))
         case .transient(.microphone(let isOn)):

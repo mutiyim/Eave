@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         quitOnTerminationSignal()
         model.startLevelKeys()
         model.startAlerts()
-        model.updates.startAutomaticChecks { [settings = model.settings] in settings.checkForUpdates }
+        model.startUpdates()
 
         NotificationCenter.default.addObserver(
             self,
@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.microphone.tearDown()
         model.reminders.tearDown()
         model.media.tearDown()
+        model.installer.installOnQuit()
     }
 
     /// `pkill` and `kill` quit like the menu item does, so `applicationWillTerminate` runs.
@@ -95,8 +96,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let update { updateItem?.title = String(localized: "Version \(update.version) is available") }
     }
 
+    /// Installs the update, or opens its page if this copy can't replace itself.
     @objc private func openUpdate() {
-        if let update = model.updates.available { NSWorkspace.shared.open(update.url) }
+        guard let update = model.updates.available else { return }
+        Task {
+            if await model.installer.prepare(update) {
+                model.installer.installAndRestart()
+            } else if !model.installer.isPreparing {
+                NSWorkspace.shared.open(update.url)
+            }
+        }
     }
 
     /// A menu has no room for a result, so a check started there answers in an alert.
@@ -120,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.messageText = model.updates.status ?? ""
         let hasUpdate = model.updates.available != nil
         if hasUpdate {
-            alert.addButton(withTitle: String(localized: "Open Release Page"))
+            alert.addButton(withTitle: model.installer.canInstall ? String(localized: "Install and Restart") : String(localized: "Open Release Page"))
             alert.addButton(withTitle: String(localized: "Later"))
         }
         NSApp.activate(ignoringOtherApps: true)

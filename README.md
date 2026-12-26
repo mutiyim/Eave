@@ -56,6 +56,7 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 - **Microphone switch.** ⌃⌥⌘M, or the button in the mixer, turns the microphone off for every app. A red icon stays in the island while it is off.
 - **Screenshots and downloads.** Optional: new screenshots go to the shelf by themselves, and finished downloads are named in the island. Turn them on in Settings.
 - **Calendar.** Today's and tomorrow's events with a one-click **Join** button for Zoom, Meet, Teams and Webex links. Ten minutes before an event, the island shows a countdown around the notch. It names the event for a few seconds then, and again when it starts.
+- **Stopwatch and Keep awake.** Both are in the Timer tab. **Keep awake** stops the Mac and its display from going to sleep for one hour, two hours or until you turn it off; it ends by itself at 10% battery. Closing the lid still puts the Mac to sleep.
 - **Reminders.** Optional: those due today and overdue stand next to your events. Click the circle to complete one; click it again within three seconds to take that back.
 - **Timer.** 1/5/10/25 minute presets or any length you set with − and + (up to 3 hours; Eave remembers it), pause/resume, +1 min, and a sound when time is up.
 - **Volume and brightness.** The volume, mute and brightness keys show a slim level bar in the island instead of the macOS overlay, with the same 16 steps (quarter steps with Shift+Option). Whenever Eave can't change a level itself, the key goes to macOS as usual. Needs the Accessibility permission; a switch in Settings turns it off.
@@ -65,7 +66,7 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 - **Full screen.** The island hides while an app is full screen on its display, and comes back when you leave. A switch in Settings turns this off.
 - **Launch at login.** On by default, with a switch in Settings.
 - **Languages.** English, Turkish and German, following your macOS language. You can also pick one for Eave alone in **System Settings → General → Language & Region → Applications**.
-- **Update check.** Once a day Eave asks GitHub whether a newer release is out. If there is one, the menu bar menu and Settings link to its release page; nothing is downloaded or installed for you. **Check for Updates…** asks right away, and a switch in Settings turns the daily check off.
+- **Automatic updates.** Once a day Eave asks GitHub whether a newer release is out, downloads it and checks that it carries Eave's own signature. It installs it when you have been away from the Mac for two minutes and nothing is running in Eave, or when you quit Eave. **Check for Updates…** does it right away, and switches in Settings turn the check or the installing off.
 - **Light on resources.** About 22 MB of memory after launch and up to 60 MB once every tab has been used, plus 8 MB for the helper that reads what is playing. CPU use is close to zero at idle and around 2% while music plays. Polling runs only while the matching tab is on screen; otherwise Eave waits for system events, and the equalizer animation runs in Core Animation, at up to 120 Hz on ProMotion displays.
 - Runs as a menu bar accessory (no Dock icon), on every Space.
 
@@ -84,7 +85,7 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 
 A short guide opens on the first launch: how to use the island, and what each permission is for. Eave starts at login from then on; you can turn that off in the guide or in Settings.
 
-Eave tells you when a new version is out. To update, replace the app in Applications with the new version. Releases after 0.3.0 all carry the same signature, so your permissions stay in place. Only the update from 0.3.0 or older asks for them once more; if a switch won't stay on, see [Troubleshooting](#troubleshooting).
+From 0.6.0 on, Eave keeps itself up to date. To move to it from 0.5.0 or older, replace the app in Applications one last time. Releases after 0.3.0 all carry the same signature, so your permissions stay in place. Only the update from 0.3.0 or older asks for them once more; if a switch won't stay on, see [Troubleshooting](#troubleshooting).
 
 ## Using Eave
 
@@ -128,7 +129,7 @@ Eave has no account, no analytics and no server. Three things go out over the ne
 
 - When Apple Music or Spotify doesn't provide a track's cover, Eave looks it up in Apple's public iTunes catalog by sending the artist, title and album. Titles from any other app, such as the videos in your browser, are never sent anywhere.
 - If Eave has to fall back to asking Spotify directly, it downloads the cover from the address Spotify gives it.
-- To tell you about new versions, Eave asks GitHub's API for the latest release, at most once a day and when you choose **Check for Updates…**. The request carries no identifier, only `Eave` as the User-Agent; like any request, it shows GitHub your IP address. Turn **Check for updates automatically** off in Settings to stop the daily one.
+- To stay up to date, Eave asks GitHub's API for the latest release, at most once a day and when you choose **Check for Updates…**, and downloads a newer one from there. The requests carry no identifier, only `Eave` as the User-Agent; like any request, they show GitHub your IP address. Turn **Check for updates automatically** off in Settings to stop them.
 
 Files on the shelf stay on your Mac and leave it only when you send them yourself, for example with AirDrop. The list is in `~/Library/Application Support/Eave/Shelf`. Copies of files that did not exist on disk when you dropped them (from Photos, Mail and the like) are in its `Received` folder; removing such an item moves Eave's copy to the Trash, since you may have edited it. Eave never deletes or trashes any other file of yours.
 
@@ -222,6 +223,7 @@ renders every island state to PNG with sample data and exits. It is useful for c
 | Notification banners read through the Accessibility API | `Services/NotificationService.swift` |
 | Calendar events through EventKit | `Services/CalendarService.swift` |
 | Daily question to GitHub about a newer release | `Services/UpdateChecker.swift` |
+| Downloading, checking and installing it | `Services/UpdateInstaller.swift` |
 | Volume, mute and brightness keys: event tap, and the rules for which presses Eave takes | `Services/Levels/LevelKeyService.swift`, `Services/Levels/LevelKeys.swift` |
 | Volume through Core Audio, built-in display brightness through DisplayServices | `Services/Levels/OutputVolume.swift`, `Services/Levels/DisplayBrightness.swift` |
 | Per-app volume: process tap + private aggregate device + real-time gain | `Services/Mixer/AppVolumeTap.swift` |

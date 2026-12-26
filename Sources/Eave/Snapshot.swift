@@ -115,6 +115,9 @@ enum Snapshot {
         model.timer.stop()
         model.tab = .timer
         render(model, to: dir, name: "expanded-timer-idle")
+        model.keepAwake.setPreview(.hour, until: at(60))
+        model.stopwatch.start(at: at(-2.1))
+        render(model, to: dir, name: "expanded-stopwatch")
 
         model.tab = .shelf
         render(model, to: dir, name: "expanded-shelf-empty")
@@ -131,6 +134,20 @@ enum Snapshot {
 
         // Battery alerts last: a transient outranks everything, so it stays out of the shots above.
         withTransaction(Transaction(animation: nil)) { model.isExpanded = false }
+        model.calendar.setPreviewEvents([])
+        model.stopwatch.pause()
+        render(model, to: dir, name: "compact-stopwatch", compact: true)
+        model.stopwatch.reset()
+        model.media.setPreviewState(NowPlaying(app: .music, title: "", artist: "", album: "", isPlaying: false,
+                                               duration: 0, position: 0, positionDate: now, artworkURL: nil), artwork: artwork)
+        render(model, to: dir, name: "compact-awake", compact: true)
+        model.media.setPreviewState(track, artwork: artwork)
+        render(model, to: dir, name: "compact-media-awake", compact: true)
+        model.keepAwake.setPreview(nil)
+        model.show(.awakeEnded(isBatteryLow: false), for: 60)
+        render(model, to: dir, name: "compact-awake-ended", compact: true)
+        model.show(.updated(version: "1.0"), for: 60)
+        render(model, to: dir, name: "compact-updated", compact: true)
         model.show(.charging(level: 82), for: 60)
         render(model, to: dir, name: "compact-charging", compact: true)
         model.show(.unplugged(level: 82), for: 60)

@@ -26,10 +26,10 @@ enum IslandLayout {
     }
 
     /// Whether both texts can stand beside the notch in full.
-    static func fitsBesideNotch(title: String, body: String, side: CGFloat, hasBadge: Bool) -> Bool {
+    static func fitsBesideNotch(title: String, body: String, side: CGFloat, badges: Int) -> Bool {
         let room = side - sideInset
         return !title.contains(where: \.isNewline) && !body.contains(where: \.isNewline)
-            && iconWidth + width(title, stripFont) + (hasBadge ? badgeWidth : 0) <= room
+            && iconWidth + width(title, stripFont) + CGFloat(badges) * badgeWidth <= room
             && width(body, bodyFont) <= room
     }
 

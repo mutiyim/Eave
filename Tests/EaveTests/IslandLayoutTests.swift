@@ -4,7 +4,7 @@ import XCTest
 final class IslandLayoutTests: XCTestCase {
     func testOnlyShortNotificationsStandBesideTheNotch() {
         func fits(_ title: String, _ body: String, _ side: CGFloat, badge: Bool = false) -> Bool {
-            IslandLayout.fitsBesideNotch(title: title, body: body, side: side, hasBadge: badge)
+            IslandLayout.fitsBesideNotch(title: title, body: body, side: side, badges: badge ? 1 : 0)
         }
         XCTAssertTrue(fits("Ada", "OK!", 81))
         XCTAssertFalse(fits("Ada", "OK!", 70, badge: true))

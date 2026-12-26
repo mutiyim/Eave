@@ -12,6 +12,8 @@ enum TransientEvent: Equatable {
     case headphonesLow(AudioDevice, battery: Int)
     case microphone(isOn: Bool)
     case capsLock(isOn: Bool)
+    case awakeEnded(isBatteryLow: Bool)
+    case updated(version: String)
     /// The microphone in use has no control Eave could turn off.
     case microphoneStaysOn
     case screenshots([URL])
@@ -25,6 +27,10 @@ enum TransientEvent: Equatable {
         switch self {
         case .headphones(let device, _): return (device.name, String(localized: "Connected"))
         case .headphonesLow(let device, _): return (device.name, String(localized: "Low battery"))
+        case .awakeEnded(let isBatteryLow):
+            return (String(localized: "Your Mac can sleep again"),
+                    isBatteryLow ? String(localized: "Low battery") : String(localized: "The time is up"))
+        case .updated(let version): return (String(localized: "Eave was updated"), String(localized: "Version \(version)"))
         case .microphoneStaysOn:
             return (String(localized: "The microphone is still on"), String(localized: "Eave can't turn this one off."))
         case .screenshots(let urls): return (files(urls), String(localized: "Added to the shelf"))
@@ -49,6 +55,9 @@ enum CompactActivity: Equatable {
     case media
     /// Nothing else to show, but the microphone is off.
     case microphoneOff
+    /// Nothing else to show, but the Mac is kept awake.
+    case awake
+    case stopwatch
     /// Shown while the width slider moves, so the change is visible live.
     case widthPreview
 
@@ -64,6 +73,8 @@ enum CompactActivity: Equatable {
         case .event(let e): return "event-\(e.id)"
         case .media: return "media"
         case .microphoneOff: return "microphoneOff"
+        case .awake: return "awake"
+        case .stopwatch: return "stopwatch"
         case .widthPreview: return "widthPreview"
         }
     }
@@ -142,6 +153,9 @@ final class NotchViewModel: ObservableObject {
     let media = MediaService()
     let battery = BatteryService()
     let timer = TimerService()
+    let stopwatch = Stopwatch()
+    let keepAwake = KeepAwake()
+    let installer = UpdateInstaller()
     let calendar = CalendarService()
     let reminders = ReminderService()
     let capsLock = CapsLockMonitor()
@@ -176,6 +190,8 @@ final class NotchViewModel: ObservableObject {
         media.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         battery.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         timer.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
+        stopwatch.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
+        keepAwake.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         calendar.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         notifications.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         mixer.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
@@ -211,6 +227,7 @@ final class NotchViewModel: ObservableObject {
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] level, isPluggedIn in
                     guard let self, self.battery.hasBattery else { return }
+                    self.keepAwake.batteryChanged(level: level, isPluggedIn: isPluggedIn)
                     if let event = self.batteryAlerts.observe(level: level, isPluggedIn: isPluggedIn) {
                         self.show(event, for: 3)
                     }
@@ -310,6 +327,10 @@ final class NotchViewModel: ObservableObject {
             .sink { [weak self] in self?.reminders.setEnabled($0) }
             .store(in: &cancellables)
 
+        keepAwake.onEnd = { [weak self] isBatteryLow in
+            MainActor.assumeIsolated { self?.show(.awakeEnded(isBatteryLow: isBatteryLow), for: 5) }
+        }
+
         microphone.start()
         microphone.onLost = { [weak self] in MainActor.assumeIsolated { self?.show(.microphone(isOn: true), for: 3) } }
 
@@ -326,6 +347,31 @@ final class NotchViewModel: ObservableObject {
         settings.$showDownloads
             .sink { [weak self] in self?.fileAlerts.setDownloads($0) }
             .store(in: &cancellables)
+    }
+
+    /// Newer versions install themselves, unless that is switched off.
+    func startUpdates() {
+        installer.isQuiet = { [weak self] in
+            MainActor.assumeIsolated { self?.canRestartUnnoticed ?? false }
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            if let version = await self.installer.start() { self.show(.updated(version: version), for: 5) }
+            Publishers.CombineLatest3(self.updates.$available, self.settings.$checkForUpdates, self.settings.$installUpdates)
+                .sink { [weak self] update, checks, installs in
+                    self?.installer.consider(update, isAutomatic: checks && installs)
+                }
+                .store(in: &self.cancellables)
+            self.updates.startAutomaticChecks { [settings = self.settings] in settings.checkForUpdates }
+        }
+    }
+
+    /// A restart ends timers, turns the microphone back on and gives apps their full
+    /// volume for a moment, so it waits until none of that matters.
+    private var canRestartUnnoticed: Bool {
+        !isExpanded && !isFileDrag && !holdsIslandOpen && !timer.isActive && !stopwatch.isActive
+            && !keepAwake.isOn && !microphone.isMuted && media.nowPlaying?.isPlaying != true
+            && !NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) }
     }
 
     func toggleMicrophone() {
@@ -407,7 +453,7 @@ final class NotchViewModel: ObservableObject {
         switch tab {
         case .home: media.playPause()
         case .timer:
-            if timer.isActive { timer.toggle() } else { timer.start(minutes: Double(settings.customTimerMinutes)) }
+            if stopwatch.isActive { stopwatch.toggle() } else if timer.isActive { timer.toggle() } else { timer.start(minutes: Double(settings.customTimerMinutes)) }
         case .shelf, .notifications, .mixer, .calendar: break
         }
     }
@@ -420,9 +466,11 @@ final class NotchViewModel: ObservableObject {
         if let eventBanner { return .eventBanner(eventBanner) }
         if let trackBanner { return .trackChange(trackBanner) }
         if timer.isActive { return .timer }
+        if stopwatch.isActive { return .stopwatch }
         if let event = calendar.eventToRemind() { return .event(event) }
         if let now = media.nowPlaying, now.isPlaying { return .media }
         if microphone.isMuted { return .microphoneOff }
+        if keepAwake.isOn { return .awake }
         return nil
     }
 
@@ -444,7 +492,7 @@ final class NotchViewModel: ObservableObject {
         case .level: return max(widths.compact, Self.levelSideWidth)
         case .notification(let item) where fitsBesideNotch(item): return widths.notification
         default:
-            let leading = 22 + (showsMicrophoneBadge(for: activity) ? IslandLayout.badgeWidth : 0)
+            let leading = 22 + CGFloat(badges(for: activity).count) * IslandLayout.badgeWidth
             let trailing = trailingText(for: activity).map { IslandLayout.width($0, IslandLayout.stripFont) } ?? 0
             return max(widths.compact, max(leading, trailing) + IslandLayout.sideInset)
         }
@@ -462,23 +510,32 @@ final class NotchViewModel: ObservableObject {
         case .transient(.microphone(let isOn)): return isOn ? String(localized: "On") : String(localized: "Off")
         case .microphoneOff: return String(localized: "Off")
         case .timer: return timer.remaining.clockString
+        case .stopwatch: return stopwatch.elapsed.clockString
+        // Until when; without an end there is nothing to say.
+        case .awake: return keepAwake.endDate?.formatted(date: .omitted, time: .shortened)
         case .event(let event), .eventBanner(let event): return event.relativeLabel()
         case .level, .widthPreview, .notification, .trackChange, .media,
-             .transient(.microphoneStaysOn), .transient(.screenshots), .transient(.downloads): return nil
+             .transient(.microphoneStaysOn), .transient(.screenshots), .transient(.downloads),
+             .transient(.awakeEnded), .transient(.updated): return nil
         }
     }
 
-    /// While the microphone is off, every other activity carries a small reminder.
-    func showsMicrophoneBadge(for activity: CompactActivity) -> Bool {
+    /// Small reminders beside every other activity.
+    enum Badge { case microphoneOff, awake }
+
+    func badges(for activity: CompactActivity) -> [Badge] {
+        var badges: [Badge] = []
         switch activity {
-        case .microphoneOff, .transient(.microphone), .transient(.microphoneStaysOn): return false
-        default: return microphone.isMuted
+        case .microphoneOff, .transient(.microphone), .transient(.microphoneStaysOn): break
+        default: if microphone.isMuted { badges.append(.microphoneOff) }
         }
+        if keepAwake.isOn, activity != .awake { badges.append(.awake) }
+        return badges
     }
 
     func fitsBesideNotch(_ item: NotificationItem) -> Bool {
         IslandLayout.fitsBesideNotch(title: item.title, body: item.compactBody, side: sideWidths.notification,
-                                     hasBadge: microphone.isMuted)
+                                     badges: badges(for: .notification(item)).count)
     }
 
     /// What the island shows below the notch, if the activity needs more than the strip.

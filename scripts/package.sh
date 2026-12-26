@@ -19,7 +19,9 @@ if [[ -z "${EAVE_RELEASE_IDENTITY:-}" && "${EAVE_AD_HOC:-}" != 1 ]]; then
     fi
 fi
 
-./scripts/build.sh
+# Ad hoc on purpose: signing again leaves remains of the old signature in the
+# binary, and a personal certificate would leave your name and email there.
+EAVE_SIGN_IDENTITY=- ./scripts/build.sh
 
 VERSION="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Resources/Info.plist)"
 APP="build/Eave.app"
@@ -55,6 +57,10 @@ else
     echo "Signed with the Eave release certificate"
 fi
 codesign --verify --strict --deep "$APP"
+if grep -rqa "Apple Development" "$APP"; then
+    echo "$APP still contains a personal certificate. Not packaging it." >&2
+    exit 1
+fi
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT

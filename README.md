@@ -20,7 +20,7 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 | **Calendar** | **Timer** |
 | <img src="docs/screenshots/expanded-calendar.png" width="400" alt="Calendar tab"> | <img src="docs/screenshots/expanded-timer.png" width="400" alt="Timer tab"> |
 | **Timer presets** | **Settings window** |
-| <img src="docs/screenshots/expanded-timer-idle.png" width="400" alt="Timer presets"> | <img src="docs/screenshots/settings-window.png" width="300" alt="Settings window"> |
+| <img src="docs/screenshots/expanded-timer-idle.png" width="400" alt="Timer presets"> | <img src="docs/screenshots/settings-island.png" width="300" alt="Settings window"> |
 | **File shelf** | **Dropping a file** |
 | <img src="docs/screenshots/expanded-shelf.png" width="400" alt="Shelf tab with four files"> | <img src="docs/screenshots/expanded-shelf-drop.png" width="400" alt="Drop targets for the shelf and AirDrop"> |
 
@@ -32,6 +32,7 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 | Song changed | <img src="docs/screenshots/compact-track-change.png" width="460" alt="Track change banner below the notch"> |
 | New message | <img src="docs/screenshots/compact-notification.png" width="460" alt="Compact notification"> |
 | Meeting soon | <img src="docs/screenshots/compact-event.png" width="460" alt="Compact calendar reminder"> |
+| Meeting named | <img src="docs/screenshots/compact-event-banner.png" width="460" alt="Event name below the notch"> |
 | Timer running | <img src="docs/screenshots/compact-timer.png" width="460" alt="Compact timer"> |
 | Volume keys | <img src="docs/screenshots/compact-volume.png" width="460" alt="Compact volume level"> |
 | Brightness keys | <img src="docs/screenshots/compact-brightness.png" width="460" alt="Compact brightness level"> |
@@ -42,14 +43,15 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 ## Features
 
 - **Hover or click to expand.** The island springs open when the pointer rests on the notch, after a delay you can set (0 to 1 s, 0.3 s by default), and closes when it leaves. If it opens by accident, set it to open only on click. A click opens it right away in either mode. While collapsed it ignores the mouse, so the menu bar beside it keeps working.
+- **Keyboard.** ⌃⌥⌘E opens and closes the island from any app. While it is open that way, ← and → change tabs, Space plays or pauses (or starts the timer in its tab), and Esc or a click elsewhere closes it. A switch in Settings turns the shortcut off.
 - **File shelf.** Drag files to the notch to park them, drag them out again anywhere, or drop them on the AirDrop target. The shelf only points to your files: it never copies, moves or deletes them, and dragging one out always copies. Files that don't exist yet, such as a photo dragged from Photos or an attachment from Mail, are saved by Eave first. It holds 50 files and keeps them across restarts.
 - **Swipe gestures.** Two fingers on the trackpad, with the pointer over the island: swipe sideways to skip tracks or change tabs, down to open, up to close. A switch in Settings turns them off.
 - **Now playing.** Whatever macOS reports as playing: Apple Music, Spotify, YouTube and other video in a browser, podcasts, any player. Track, artist, artwork, the app it comes from, a progress bar you can click or drag to seek, and play/pause/next/previous. Controls a source doesn't support are dimmed.
 - **Live activities.** Album art and an animated equalizer around the notch while music plays, with bars colored from the album cover. When the song changes, the island grows down for a few seconds to show the new title and artist. It also shows a countdown while a timer runs or a meeting is about to start.
-- **Notifications.** New Messages, Mail, Calendar (and any other app's) banners appear around the notch. Hover to read the whole message in the Notifications tab, click to open it. Needs the Accessibility permission.
+- **Notifications.** New Messages, Mail, Calendar (and any other app's) banners appear around the notch. Hover to read the whole message in the Notifications tab, click to open it. To keep an app out of the island, hover over one of its notifications and click the crossed-out bell; Settings lists muted apps and brings them back. macOS still shows their banners. Needs the Accessibility permission.
 - **Per-app volume.** A mixer tab lists every app that is playing sound, with its own 0–150% slider and mute. macOS has no built-in way to do this. Eave uses Core Audio process taps (macOS 14.2+), and only for apps whose volume you changed.
-- **Calendar.** Today's and tomorrow's events with a one-click **Join** button for Zoom, Meet, Teams and Webex links. Ten minutes before an event, the island shows a countdown around the notch.
-- **Timer.** 1/5/10/25 minute presets, pause/resume, +1 min, and a sound when time is up.
+- **Calendar.** Today's and tomorrow's events with a one-click **Join** button for Zoom, Meet, Teams and Webex links. Ten minutes before an event, the island shows a countdown around the notch. It names the event for a few seconds then, and again when it starts.
+- **Timer.** 1/5/10/25 minute presets or any length you set with − and + (up to 3 hours; Eave remembers it), pause/resume, +1 min, and a sound when time is up.
 - **Volume and brightness.** The volume, mute and brightness keys show a slim level bar in the island instead of the macOS overlay, with the same 16 steps (quarter steps with Shift+Option). Whenever Eave can't change a level itself, the key goes to macOS as usual. Needs the Accessibility permission; a switch in Settings turns it off.
 - **Battery alerts.** A short banner when you plug in or unplug the charger, and when the battery drops below 20%.
 - **Settings window.** Open it from the drop icon in the menu bar (⌘,). Choose how the island opens, turn swipe gestures on or off, change the width of the live activities, choose the display, hide the island in full screen, turn launch at login on or off, and check for updates.
@@ -76,7 +78,7 @@ Eave sits on top of the hardware notch. It stays invisible until there is someth
 
 Eave starts at login from then on. You can turn that off in Settings.
 
-Eave tells you when a new version is out. To update, replace the app in Applications with the new version. Releases are not signed with a paid Apple developer certificate, so macOS may ask for Eave's permissions again after an update.
+Eave tells you when a new version is out. To update, replace the app in Applications with the new version. Releases after 0.3.0 all carry the same signature, so your permissions stay in place. Only the update from 0.3.0 or older asks for them once more; if a switch won't stay on, see [Troubleshooting](#troubleshooting).
 
 ## Using Eave
 
@@ -156,7 +158,7 @@ cd Eave && ./scripts/build.sh --run
 
 This builds a release binary with Swift Package Manager, wraps it in `build/Eave.app` and launches it. If `/Applications/Eave.app` exists, it is replaced and launched instead. Use `--debug` for a debug build. You can also open `Package.swift` in Xcode to work on the code.
 
-The script signs with your Apple Development certificate when you have one, otherwise ad hoc. macOS ties permissions to the signature, so with an ad-hoc signature it may ask for them again after every rebuild. To package a release, run `./scripts/package.sh`, which writes `dist/Eave-<version>.dmg`.
+The script signs with your Apple Development certificate when you have one, otherwise ad hoc. macOS ties permissions to the signature, so with an ad-hoc signature it may ask for them again after every rebuild. To package a release, create a signing certificate once with `./scripts/create-release-identity.sh`, then run `./scripts/package.sh`, which writes `dist/Eave-<version>.dmg`.
 
 ### Adding a language
 
@@ -188,6 +190,7 @@ renders every island state to PNG with sample data and exits. It is useful for c
 | Piece | File |
 | --- | --- |
 | Borderless, non-activating `NSPanel` pinned to the notch; mouse and scroll monitors for hover, click and swipes | `NotchWindowController.swift` |
+| Global shortcut, and the keys that work while the island is open from it | `HotKeys.swift` |
 | When the island opens, what a trackpad swipe or a file drag is, and what a swipe does | `Gestures.swift` |
 | File shelf: the list and received copies, dropping, AirDrop, tiles and drag out | `Services/ShelfStore.swift`, `Services/ShelfDrop.swift`, `Services/AirDrop.swift`, `Views/ShelfTabView.swift` |
 | Notch geometry from `NSScreen.safeAreaInsets` and `auxiliaryTopLeftArea/RightArea` | `NotchWindowController.swift` |

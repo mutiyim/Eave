@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TimerTabView: View {
     @ObservedObject var timer: TimerService
+    @ObservedObject var settings: SettingsStore
 
     private let presets: [Double] = [1, 5, 10, 25]
 
@@ -48,8 +49,39 @@ struct TimerTabView: View {
                         }
                     }
                 }
+                customLength
             }
         }
+    }
+
+    private var customLength: some View {
+        HStack(spacing: 6) {
+            stepButton("minus", label: String(localized: "Shorter"), to: TimerLength.shorter(than: settings.customTimerMinutes))
+            Text("\(settings.customTimerMinutes) min")
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .frame(width: 64)
+            stepButton("plus", label: String(localized: "Longer"), to: TimerLength.longer(than: settings.customTimerMinutes))
+            PillButton(title: String(localized: "Start"), symbol: "play.fill", tint: .orange) {
+                timer.start(minutes: Double(settings.customTimerMinutes))
+            }
+            .padding(.leading, 6)
+        }
+    }
+
+    /// Holding the button keeps stepping.
+    private func stepButton(_ symbol: String, label: String, to minutes: Int) -> some View {
+        Button { settings.customTimerMinutes = minutes } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .bold))
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Color.white.opacity(0.15)))
+        }
+        .buttonStyle(PressButtonStyle(scale: 0.92))
+        .buttonRepeatBehavior(.enabled)
+        .disabled(minutes == settings.customTimerMinutes)
+        .accessibilityLabel(label)
     }
 }
 

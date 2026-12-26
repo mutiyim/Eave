@@ -5,6 +5,8 @@ struct NotificationItem: Identifiable, Equatable {
     let id = UUID()
     let appName: String?
     let bundleID: String?
+    /// macOS's own id for this notification, when the banner carries one.
+    var bannerID: String?
     let icon: NSImage?
     let title: String
     let body: String
@@ -33,16 +35,19 @@ final class NotificationService: ObservableObject {
     private let queue = DispatchQueue(label: "com.eave.notifications", qos: .utility)
     private var timer: Timer?
     private var activeWork: DispatchWorkItem?
-    /// Recently seen banners (by content), so a banner is reported once even though
-    /// it stays on screen for several polls. Accessed only on `queue`.
-    private var seen: [String: Date] = [:]
+    /// Accessed only on `queue`.
+    private var seen = SeenBanners()
+    /// Bundle ids whose notifications stay out of the island.
+    private var muted: Set<String> = []
     private var primed = false
     private var isPreview = false
     // Diagnostics (on `queue`): last logged summary and last automatic dump.
     private var lastSummary = ""
     private var lastAutoDump = Date.distantPast
 
-    init() {
+    /// Tests pass `polls: false` to stay away from the real Notification Center.
+    init(polls: Bool = true) {
+        guard polls else { return }
         if !CommandLine.arguments.contains("--snapshot") {
             DiagnosticsLog.write("started trusted=\(isTrusted)")
         }
@@ -78,6 +83,18 @@ final class NotificationService: ObservableObject {
            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
             NSWorkspace.shared.openApplication(at: url, configuration: .init())
         }
+    }
+
+    /// Keeps these apps out of the island and drops what is already listed from them.
+    /// macOS still shows their banners.
+    func setMuted(_ bundleIDs: Set<String>) {
+        muted = bundleIDs
+        if history.contains(where: isMuted) { history.removeAll(where: isMuted) }
+        if let active, isMuted(active) { dismissActive() }
+    }
+
+    private func isMuted(_ item: NotificationItem) -> Bool {
+        item.bundleID.map(muted.contains) ?? false
     }
 
     func clearHistory() {
@@ -118,12 +135,11 @@ final class NotificationService: ObservableObject {
                 Self.writeDump(pid: pid, reveal: false)
             }
             #endif
-            self.seen = self.seen.filter { now.timeIntervalSince($0.value) < 600 }
+            self.seen.prune(at: now)
             var fresh: [NotificationItem] = []
             for item in found {
-                let key = "\(item.bundleID ?? item.appName ?? "")|\(item.title)|\(item.body)"
-                if self.seen[key] == nil { fresh.append(item) }
-                self.seen[key] = now
+                let content = "\(item.bundleID ?? item.appName ?? "")|\(item.title)|\(item.body)"
+                if self.seen.isNew(id: item.bannerID, content: content, at: now) { fresh.append(item) }
             }
             // Banners already on screen when Eave starts are not replayed.
             guard self.primed else {
@@ -148,7 +164,8 @@ final class NotificationService: ObservableObject {
         return cachedNotificationCenterPID
     }
 
-    private func post(_ item: NotificationItem) {
+    func post(_ item: NotificationItem) {
+        guard !isMuted(item) else { return }
         #if DEBUG
         DiagnosticsLog.write("posted app=\(item.appName ?? "-") bundle=\(item.bundleID ?? "-") title=\(item.title.debugDescription) body=\(item.body.debugDescription)")
         #else
@@ -281,6 +298,7 @@ final class NotificationService: ObservableObject {
         guard let title else { return nil }
 
         return NotificationItem(appName: appName, bundleID: bundleID,
+                                bannerID: banner.string(kAXIdentifierAttribute),
                                 icon: appURL.map { NSWorkspace.shared.icon(forFile: $0.path) },
                                 title: title, body: bodyLines.joined(separator: "\n"),
                                 date: Date(), element: banner)

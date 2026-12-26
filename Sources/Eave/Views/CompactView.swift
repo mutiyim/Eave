@@ -13,25 +13,31 @@ struct CompactView: View {
         VStack(spacing: 0) {
             strip
                 .frame(height: model.notchSize.height)
-            if case .trackChange(let banner) = activity {
-                bannerRow(banner)
+            switch activity {
+            case .trackChange(let banner): trackRow(banner)
+            case .eventBanner(let event): bannerRow(title: event.title, subtitle: event.timeRangeText)
+            default: EmptyView()
             }
         }
         .font(.system(size: 13, weight: .semibold, design: .rounded))
         .foregroundStyle(.white)
     }
 
-    /// Title and artist below the strip, centered on the island. Reads the live
-    /// track when it still matches, so late metadata shows up in place.
-    private func bannerRow(_ banner: NowPlaying) -> some View {
+    /// Reads the live track when it still matches, so late metadata shows up in place.
+    private func trackRow(_ banner: NowPlaying) -> some View {
         let live = model.media.nowPlaying.flatMap { $0.isSameTrack(as: banner) ? $0 : nil } ?? banner
-        return VStack(alignment: .center, spacing: 1) {
-            Text(live.title)
+        return bannerRow(title: live.title, subtitle: live.artist)
+    }
+
+    /// Two lines below the strip, centered on the island.
+    private func bannerRow(title: String, subtitle: String) -> some View {
+        VStack(alignment: .center, spacing: 1) {
+            Text(title)
                 .font(.system(size: 13, weight: .semibold))
                 .lineLimit(1).truncationMode(.tail)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-            Text(live.artist)
+            Text(subtitle)
                 .font(.system(size: 11))
                 .foregroundStyle(.white.opacity(0.6))
                 .lineLimit(1).truncationMode(.tail)
@@ -76,7 +82,7 @@ struct CompactView: View {
             }
         case .timer:
             Image(systemName: "timer").foregroundStyle(.orange)
-        case .event(let event):
+        case .event(let event), .eventBanner(let event):
             Image(systemName: "calendar").foregroundStyle(Color(nsColor: event.color))
         case .media, .widthPreview, .trackChange:
             ArtworkView(image: model.media.artwork, size: 22, cornerRadius: 5)
@@ -111,7 +117,7 @@ struct CompactView: View {
                 .monospacedDigit()
                 .countdownDigits(model.timer.remaining.clockString)
                 .foregroundStyle(.orange)
-        case .event(let event):
+        case .event(let event), .eventBanner(let event):
             Text(event.relativeLabel())
                 .monospacedDigit()
                 .lineLimit(1)

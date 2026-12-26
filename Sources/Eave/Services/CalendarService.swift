@@ -15,6 +15,15 @@ struct CalendarEvent: Identifiable, Equatable {
     func isHappening(at date: Date = Date()) -> Bool { start <= date && date < end }
 }
 
+/// Names each event twice: when it comes near and when it starts.
+struct EventAnnouncer {
+    private var announced: Set<String> = []
+
+    mutating func shouldAnnounce(_ event: CalendarEvent, at date: Date) -> Bool {
+        announced.insert("\(event.id)-\(event.isHappening(at: date))").inserted
+    }
+}
+
 /// Today's and tomorrow's events from the system calendar (EventKit).
 /// Access is requested only when the user presses the button in the Calendar tab.
 final class CalendarService: ObservableObject {

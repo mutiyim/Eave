@@ -2,6 +2,7 @@ import SwiftUI
 
 struct NotificationsTabView: View {
     @ObservedObject var service: NotificationService
+    let settings: SettingsStore
 
     var body: some View {
         if !service.isTrusted {
@@ -35,10 +36,16 @@ struct NotificationsTabView: View {
         }
     }
 
+    /// Nil when the sender is unknown: there is nothing to mute it by.
+    private func muteAction(for item: NotificationItem) -> (() -> Void)? {
+        guard let bundleID = item.bundleID else { return nil }
+        return { settings.mutedApps[bundleID] = item.appName ?? bundleID }
+    }
+
     private var list: some View {
         let rows = VStack(spacing: 2) {
             ForEach(service.history.prefix(20)) { item in
-                NotificationRow(item: item) { service.open(item) }
+                NotificationRow(item: item, onMute: muteAction(for: item)) { service.open(item) }
             }
         }
         return VStack(spacing: 4) {
@@ -63,6 +70,7 @@ struct NotificationsTabView: View {
 
 private struct NotificationRow: View {
     let item: NotificationItem
+    let onMute: (() -> Void)?
     let onOpen: () -> Void
     @State private var isHovered = false
 
@@ -80,6 +88,18 @@ private struct NotificationRow: View {
                         .foregroundStyle(.white.opacity(0.4))
                         .lineLimit(1)
                         .fixedSize()
+                    if let onMute, isHovered {
+                        Button(action: onMute) {
+                            Image(systemName: "bell.slash.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.7))
+                                .frame(width: 20, height: 16)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(muteTitle)
+                        .accessibilityLabel(muteTitle)
+                    }
                 }
                 if !item.body.isEmpty {
                     Text(item.body)
@@ -98,6 +118,10 @@ private struct NotificationRow: View {
             withAnimation(.snappy(duration: 0.2)) { isHovered = hovering }
         }
         .onTapGesture(perform: onOpen)
+    }
+
+    private var muteTitle: String {
+        String(localized: "Mute \(item.appName ?? "")")
     }
 
     /// "now", "4m", "2h", or a time for older ones.

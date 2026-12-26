@@ -86,6 +86,22 @@ final class TimerService: ObservableObject {
     }
 }
 
+/// The lengths the Timer tab steps through: fine steps for short timers, coarse for long.
+enum TimerLength {
+    static let range = 1...180
+    static let initial = 15
+
+    static func clamp(_ minutes: Int) -> Int { min(max(minutes, range.lowerBound), range.upperBound) }
+
+    static func longer(than minutes: Int) -> Int {
+        clamp(minutes + (minutes < 10 ? 1 : minutes < 60 ? 5 : 15))
+    }
+
+    static func shorter(than minutes: Int) -> Int {
+        clamp(minutes - (minutes <= 10 ? 1 : minutes <= 60 ? 5 : 15))
+    }
+}
+
 extension TimeInterval {
     /// "4:05" or "1:04:05".
     var clockString: String {

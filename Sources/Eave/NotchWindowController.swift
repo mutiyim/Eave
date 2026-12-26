@@ -22,6 +22,7 @@ final class NotchWindowController {
     /// Orders the panel out once the island has retracted.
     private var hideWork: DispatchWorkItem?
     private var opening = IslandOpening()
+    private let hotKeys = HotKeys()
     private var swipe = SwipeRecognizer()
     /// Where the current swipe started, decided when the fingers begin to move.
     private var swipeOnIsland = false
@@ -60,6 +61,20 @@ final class NotchWindowController {
         model.$isExpanded
             .removeDuplicates()
             .sink { [weak self] expanded in self?.panel.ignoresMouseEvents = !expanded }
+            .store(in: &cancellables)
+
+        model.$isExpanded
+            .removeDuplicates()
+            .filter { !$0 }
+            .sink { [weak self] _ in
+                self?.opening.closed()
+                self?.hotKeys.setEnabled(false, HotKeys.Key.whileOpen)
+            }
+            .store(in: &cancellables)
+
+        hotKeys.onPress = { [weak self] in self?.pressed($0) }
+        model.settings.$keyboardShortcut
+            .sink { [weak self] in self?.hotKeys.setEnabled($0, [.toggle]) }
             .store(in: &cancellables)
 
         model.settings.$displayMode
@@ -307,6 +322,11 @@ final class NotchWindowController {
     /// A click on the notch or the compact island opens it, in both modes. No
     /// slack around it: the menu bar next to it is not ours.
     private func clicked() {
+        // A pinned island ignores the pointer leaving, but a click elsewhere closes it.
+        if model.isExpanded, opening.isPinned, !hotRect().contains(NSEvent.mouseLocation) {
+            setExpanded(false)
+            return
+        }
         guard !model.isExpanded, !model.isHiddenForFullScreen, screenFrame != .zero else { return }
         let size = model.shapeSize
         let island = NSRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - size.height,
@@ -344,7 +364,7 @@ final class NotchWindowController {
         if model.isExpanded {
             // Keep the island open while a button is held, e.g. while scrubbing
             // the progress bar and the pointer drifts outside.
-            if inside || NSEvent.pressedMouseButtons != 0 || model.holdsIslandOpen {
+            if opening.staysOpen(inside: inside) || NSEvent.pressedMouseButtons != 0 || model.holdsIslandOpen {
                 collapseWork?.cancel()
                 collapseWork = nil
             } else if collapseWork == nil {
@@ -363,6 +383,30 @@ final class NotchWindowController {
                 expandWork?.cancel()
                 expandWork = nil
             }
+        }
+    }
+
+    // MARK: - Keyboard
+
+    private func pressed(_ key: HotKeys.Key) {
+        switch key {
+        case .toggle where !model.isExpanded:
+            expandWork?.cancel()
+            setExpanded(true, byKeyboard: true)
+            // Not if the island is hidden for a full-screen app and stayed shut.
+            if model.isExpanded { hotKeys.setEnabled(true, HotKeys.Key.whileOpen) }
+        case .toggle, .close:
+            // The pointer may be resting on the island; don't let it reopen.
+            opening.holdShut()
+            collapseWork?.cancel()
+            setExpanded(false)
+        case .previousTab, .nextTab:
+            guard let index = model.tabs.firstIndex(of: model.tab) else { return }
+            let next = index + (key == .nextTab ? 1 : -1)
+            guard model.tabs.indices.contains(next) else { return }
+            withAnimation(.notchTab) { model.tab = model.tabs[next] }
+        case .action:
+            model.performTabAction()
         }
     }
 
@@ -435,7 +479,7 @@ final class NotchWindowController {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    private func setExpanded(_ expanded: Bool, tab: NotchViewModel.Tab? = nil) {
+    private func setExpanded(_ expanded: Bool, tab: NotchViewModel.Tab? = nil, byKeyboard: Bool = false) {
         expandWork = nil
         collapseWork = nil
         guard model.isExpanded != expanded, !(expanded && model.isHiddenForFullScreen) else { return }
@@ -445,7 +489,7 @@ final class NotchWindowController {
             model.isDraggingFromShelf = false
         }
         if expanded {
-            opening.opened()
+            opening.opened(byKeyboard: byKeyboard)
             // Opening for a drag leaves a waiting notification alone.
             if let tab { model.tab = tab } else { model.prepareForExpand() }
         }

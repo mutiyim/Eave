@@ -28,6 +28,9 @@ final class SettingsStore: ObservableObject {
     private static let swipeGesturesKey = "settings.swipeGestures"
 
     private static let fileShelfKey = "settings.fileShelf"
+    private static let keyboardShortcutKey = "settings.keyboardShortcut"
+    private static let customTimerKey = "settings.customTimerMinutes"
+    private static let mutedAppsKey = "settings.mutedApps"
     private static let checkForUpdatesKey = "settings.checkForUpdates"
 
     private let defaults: UserDefaults?
@@ -71,6 +74,21 @@ final class SettingsStore: ObservableObject {
         didSet { defaults?.set(fileShelf, forKey: Self.fileShelfKey) }
     }
 
+    /// ⌃⌥⌘E opens and closes the island.
+    @Published var keyboardShortcut: Bool {
+        didSet { defaults?.set(keyboardShortcut, forKey: Self.keyboardShortcutKey) }
+    }
+
+    /// The length last chosen in the Timer tab.
+    @Published var customTimerMinutes: Int {
+        didSet { defaults?.set(customTimerMinutes, forKey: Self.customTimerKey) }
+    }
+
+    /// Apps whose notifications stay out of the island: bundle id to name.
+    @Published var mutedApps: [String: String] {
+        didSet { defaults?.set(mutedApps, forKey: Self.mutedAppsKey) }
+    }
+
     /// Ask GitHub once a day whether a newer version is out.
     @Published var checkForUpdates: Bool {
         didSet { defaults?.set(checkForUpdates, forKey: Self.checkForUpdatesKey) }
@@ -95,6 +113,9 @@ final class SettingsStore: ObservableObject {
         openingDelay = Self.clamp(defaults?.object(forKey: Self.openingDelayKey) as? Double ?? Self.defaultOpeningDelay)
         swipeGestures = defaults?.object(forKey: Self.swipeGesturesKey) as? Bool ?? true
         fileShelf = defaults?.object(forKey: Self.fileShelfKey) as? Bool ?? true
+        keyboardShortcut = defaults?.object(forKey: Self.keyboardShortcutKey) as? Bool ?? true
+        customTimerMinutes = TimerLength.clamp(defaults?.object(forKey: Self.customTimerKey) as? Int ?? TimerLength.initial)
+        mutedApps = defaults?.dictionary(forKey: Self.mutedAppsKey) as? [String: String] ?? [:]
         checkForUpdates = defaults?.object(forKey: Self.checkForUpdatesKey) as? Bool ?? true
         if let stored = defaults?.object(forKey: Self.widthKey) as? Double {
             compactSideWidth = min(max(CGFloat(stored), Self.widthRange.lowerBound), Self.widthRange.upperBound)

@@ -8,6 +8,8 @@ import AppKit
 struct IslandOpening {
     /// Set when a swipe closed the island or skipped a track: hovering must not open it right away.
     private(set) var isHeldShut = false
+    /// Opened from the keyboard, so the pointer being elsewhere must not close it.
+    private(set) var isPinned = false
 
     /// The delay after which to open the collapsed island; nil to not open it.
     mutating func pointerMoved(inside: Bool, mode: OpenMode, delay: TimeInterval) -> TimeInterval? {
@@ -19,7 +21,18 @@ struct IslandOpening {
     }
 
     mutating func holdShut() { isHeldShut = true }
-    mutating func opened() { isHeldShut = false }
+    mutating func opened(byKeyboard: Bool = false) {
+        isHeldShut = false
+        isPinned = byKeyboard
+    }
+    mutating func closed() { isPinned = false }
+
+    /// Whether the open island stays open with the pointer here. Once the pointer
+    /// has been on a pinned island, leaving closes it as usual.
+    mutating func staysOpen(inside: Bool) -> Bool {
+        if inside { isPinned = false }
+        return inside || isPinned
+    }
 }
 
 /// Tells a file drag from the other things that move the pointer with a button

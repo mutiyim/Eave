@@ -35,10 +35,10 @@ struct ExpandedView: View {
         switch tab {
         case .home: MediaPlayerView(media: model.media)
         case .shelf: ShelfTabView(model: model, shelf: model.shelf)
-        case .notifications: NotificationsTabView(service: model.notifications)
+        case .notifications: NotificationsTabView(service: model.notifications, settings: model.settings)
         case .mixer: MixerTabView(mixer: model.mixer)
         case .calendar: CalendarTabView(calendar: model.calendar)
-        case .timer: TimerTabView(timer: model.timer)
+        case .timer: TimerTabView(timer: model.timer, settings: model.settings)
         }
     }
 

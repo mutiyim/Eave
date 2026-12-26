@@ -3,6 +3,22 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Checked before building, so a missing certificate doesn't cost a build.
+CERT="scripts/release-cert.pem"
+KEYCHAIN="${EAVE_KEYCHAIN:-$HOME/Library/Keychains/login.keychain-db}"
+if [[ -z "${EAVE_RELEASE_IDENTITY:-}" && "${EAVE_AD_HOC:-}" != 1 ]]; then
+    if [[ ! -f "$CERT" ]]; then
+        echo "No release certificate yet. Run ./scripts/create-release-identity.sh once." >&2
+        exit 1
+    fi
+    CERT_HASH="$(/usr/bin/openssl x509 -in "$CERT" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')"
+    if ! security find-identity -p codesigning "$KEYCHAIN" | grep -q "$CERT_HASH"; then
+        echo "The key for $CERT is not in your keychain. Import its backup; don't create a new one." >&2
+        echo "To package without it, for yourself only: EAVE_AD_HOC=1 $0" >&2
+        exit 1
+    fi
+fi
+
 ./scripts/build.sh
 
 VERSION="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Resources/Info.plist)"
@@ -13,11 +29,13 @@ APP="build/Eave.app"
 FW="$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
 strip -S -x "$APP/Contents/MacOS/Eave" "$FW/Versions/A/MediaRemoteAdapter"
 
-# Signing. A personal "Apple Development" certificate carries your Apple ID
-# email in its name, and anyone can read it from a downloaded app, so releases
-# are signed ad hoc by default. Set EAVE_RELEASE_IDENTITY to a
-# "Developer ID Application" certificate to sign for notarization instead
-# (hardened runtime; that path has not been tested yet).
+# Signing. macOS ties privacy permissions to the signature, so every release has to
+# carry the same certificate: the one from scripts/create-release-identity.sh.
+# A personal "Apple Development" certificate won't do: it has your Apple ID email
+# in its name, and anyone can read that from a downloaded app.
+# Set EAVE_RELEASE_IDENTITY to a "Developer ID Application" certificate to sign for
+# notarization instead (hardened runtime; not tested yet), or EAVE_AD_HOC=1 for a
+# throwaway package.
 if [[ -n "${EAVE_RELEASE_IDENTITY:-}" ]]; then
     # Inside out: the framework first, then the app that seals it.
     codesign --force --options runtime --timestamp --sign "$EAVE_RELEASE_IDENTITY" "$FW"
@@ -25,10 +43,16 @@ if [[ -n "${EAVE_RELEASE_IDENTITY:-}" ]]; then
         --entitlements Resources/Eave.entitlements \
         --sign "$EAVE_RELEASE_IDENTITY" "$APP"
     echo "Signed with $EAVE_RELEASE_IDENTITY"
-else
+elif [[ "${EAVE_AD_HOC:-}" == 1 ]]; then
     codesign --force --sign - "$FW"
     codesign --force --sign - "$APP"
-    echo "Signed ad hoc"
+    echo "Signed ad hoc: don't publish this, it would reset everyone's permissions"
+else
+    codesign --force --sign "$CERT_HASH" --keychain "$KEYCHAIN" "$FW"
+    codesign --force --sign "$CERT_HASH" --keychain "$KEYCHAIN" "$APP"
+    # What macOS checks before it applies the permissions given to an older version.
+    codesign --verify -R="identifier \"io.github.mutiyim.eave\" and certificate leaf = H\"$CERT_HASH\"" "$APP"
+    echo "Signed with the Eave release certificate"
 fi
 codesign --verify --strict --deep "$APP"
 

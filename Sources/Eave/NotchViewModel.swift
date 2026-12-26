@@ -18,6 +18,8 @@ enum CompactActivity: Equatable {
     case notification(NotificationItem)
     /// A new song started: the island grows downward for a few seconds.
     case trackChange(NowPlaying)
+    /// A meeting is near or starting: the island grows downward to name it.
+    case eventBanner(CalendarEvent)
     case timer
     case event(CalendarEvent)
     case media
@@ -31,6 +33,7 @@ enum CompactActivity: Equatable {
         case .transient(let e): return "transient-\(e)"
         case .notification(let n): return "notification-\(n.id)"
         case .trackChange(let n): return "track-\(n.trackKey)"
+        case .eventBanner(let e): return "eventBanner-\(e.id)"
         case .timer: return "timer"
         case .event(let e): return "event-\(e.id)"
         case .media: return "media"
@@ -100,6 +103,7 @@ final class NotchViewModel: ObservableObject {
     @Published private(set) var transient: TransientEvent?
     @Published private(set) var isWidthPreviewActive = false
     @Published private(set) var trackBanner: NowPlaying?
+    @Published private(set) var eventBanner: CalendarEvent?
     @Published private(set) var level: LevelReading?
     /// A file is being dragged, so the shelf shows its drop targets.
     @Published private(set) var isFileDrag = false
@@ -131,7 +135,9 @@ final class NotchViewModel: ObservableObject {
     private var transientWork: DispatchWorkItem?
     private var widthPreviewWork: DispatchWorkItem?
     private var trackBannerWork: DispatchWorkItem?
+    private var eventBannerWork: DispatchWorkItem?
     private var levelWork: DispatchWorkItem?
+    private var eventAnnouncer = EventAnnouncer()
     private var trackDetector = TrackChangeDetector()
     private var batteryAlerts = BatteryAlertTracker()
 
@@ -155,6 +161,10 @@ final class NotchViewModel: ObservableObject {
             }
             .store(in: &cancellables)
 
+        settings.$mutedApps
+            .sink { [weak self] in self?.notifications.setMuted(Set($0.keys)) }
+            .store(in: &cancellables)
+
         // Services that poll only do so while their part of the UI is on screen.
         Publishers.CombineLatest($isExpanded, $tab)
             .sink { [weak self] expanded, tab in
@@ -174,6 +184,12 @@ final class NotchViewModel: ObservableObject {
                     }
                 }
                 .store(in: &cancellables)
+
+            // Fires at least every 30 s; delivered later, once the new events are in place.
+            calendar.objectWillChange
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] in self?.announceEventIfNeeded() }
+                .store(in: &cancellables)
         }
 
         settings.$compactSideWidth
@@ -192,7 +208,10 @@ final class NotchViewModel: ObservableObject {
 
         $isExpanded
             .filter { $0 }
-            .sink { [weak self] _ in self?.clearTrackBanner() }
+            .sink { [weak self] _ in
+                self?.clearTrackBanner()
+                self?.setEventBanner(nil)
+            }
             .store(in: &cancellables)
 
         timer.onFinish = { [weak self] in
@@ -272,11 +291,38 @@ final class NotchViewModel: ObservableObject {
         if trackBanner != nil { withAnimation(.notchActivity) { trackBanner = nil } }
     }
 
+    /// Not while the island can't show it: the next check tries again.
+    private func announceEventIfNeeded() {
+        guard !isExpanded, !isHiddenForFullScreen, let event = calendar.eventToRemind(),
+              eventAnnouncer.shouldAnnounce(event, at: Date()) else { return }
+        setEventBanner(event)
+        let work = DispatchWorkItem { [weak self] in self?.setEventBanner(nil) }
+        eventBannerWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
+    }
+
+    /// Stays until replaced or cleared; `--snapshot` uses it directly.
+    func setEventBanner(_ event: CalendarEvent?) {
+        eventBannerWork?.cancel()
+        if eventBanner != event { withAnimation(.notchActivity) { eventBanner = event } }
+    }
+
+    /// What the space bar does in an island opened from the keyboard.
+    func performTabAction() {
+        switch tab {
+        case .home: media.playPause()
+        case .timer:
+            if timer.isActive { timer.toggle() } else { timer.start(minutes: Double(settings.customTimerMinutes)) }
+        case .shelf, .notifications, .mixer, .calendar: break
+        }
+    }
+
     var compactActivity: CompactActivity? {
         if let level { return .level(level) }
         if isWidthPreviewActive { return .widthPreview }
         if let transient { return .transient(transient) }
         if let item = notifications.active { return .notification(item) }
+        if let eventBanner { return .eventBanner(eventBanner) }
         if let trackBanner { return .trackChange(trackBanner) }
         if timer.isActive { return .timer }
         if let event = calendar.eventToRemind() { return .event(event) }
@@ -294,8 +340,18 @@ final class NotchViewModel: ObservableObject {
         let widths = Self.sideWidths(base: settings.compactSideWidth, notchWidth: notchSize.width, panelWidth: Self.panelWidth)
         if case .notification = compactActivity { return widths.notification }
         if case .level = compactActivity { return max(widths.compact, Self.levelSideWidth) }
-        if case .event = compactActivity { return max(widths.compact, Self.eventSideWidth) }
-        return widths.compact
+        switch compactActivity {
+        case .event, .eventBanner: return max(widths.compact, Self.eventSideWidth)
+        default: return widths.compact
+        }
+    }
+
+    /// Whether the island grows down to show a title below the notch.
+    private var showsBanner: Bool {
+        switch compactActivity {
+        case .trackChange, .eventBanner: return true
+        default: return false
+        }
     }
 
     /// The tabs the header shows, left to right.
@@ -333,7 +389,7 @@ final class NotchViewModel: ObservableObject {
 
     var bottomRadius: CGFloat {
         if isExpanded { return 32 }
-        if case .trackChange = compactActivity { return 16 }
+        if showsBanner { return 16 }
         return 10
     }
 
@@ -341,7 +397,7 @@ final class NotchViewModel: ObservableObject {
     var shapeSize: CGSize {
         if isExpanded { return Self.expandedSize }
         let ears = 2 * Self.collapsedTopRadius
-        if case .trackChange = compactActivity {
+        if showsBanner {
             let width = max(notchSize.width + 2 * compactSideWidth + ears, 320)
             return CGSize(width: width, height: notchSize.height + Self.trackBannerExtra)
         }
